@@ -7,3 +7,7 @@ plugins {
 }
 
 group = "dev.robdoes.kmpresources"
+
+dependencies {
+    implementation(libs.snakeyaml.engine)
+}
