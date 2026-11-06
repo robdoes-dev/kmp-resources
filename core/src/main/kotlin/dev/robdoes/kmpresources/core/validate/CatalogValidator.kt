@@ -1,0 +1,234 @@
+package dev.robdoes.kmpresources.core.validate
+
+import dev.robdoes.kmpresources.core.model.Catalog
+import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.LocaleTag
+import dev.robdoes.kmpresources.core.model.ModulePath
+import dev.robdoes.kmpresources.core.model.PluralCategory
+import dev.robdoes.kmpresources.core.model.ResourceValue
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
+import dev.robdoes.kmpresources.core.yaml.CatalogFileNames
+import dev.robdoes.kmpresources.core.yaml.CatalogLayout
+import dev.robdoes.kmpresources.core.yaml.CatalogProblem
+import dev.robdoes.kmpresources.core.yaml.CatalogProblem.Severity.ERROR
+import dev.robdoes.kmpresources.core.yaml.CatalogProblem.Severity.WARNING
+
+/**
+ * Project information the validator can use when available (from Gradle or the IDE).
+ *
+ * @property modulePlatforms the resource platform of every module of the build; `null` if unknown, in which case
+ *   module existence and platform-specific checks are skipped.
+ * @property layout the layout the catalog is stored in, used for the split recommendation.
+ */
+public data class ValidationContext(
+    val modulePlatforms: Map<ModulePath, ResourcePlatform>? = null,
+    val layout: CatalogLayout = CatalogLayout.INLINE,
+)
+
+/**
+ * Thresholds of the split recommendation: once a catalog exceeds one of them while stored [CatalogLayout.INLINE],
+ * a warning suggests splitting it into one file per locale.
+ */
+public data class SplitThreshold(val maxEntries: Int = 500, val maxLocales: Int = 4)
+
+/**
+ * Semantic checks on a parsed [Catalog]. Syntax problems are already reported by the parser.
+ *
+ * Errors block generation because the result would not build or would crash at runtime; warnings point to
+ * incomplete or suspicious content. Every problem carries a stable [CatalogProblem.code].
+ *
+ * Stateless and thread-safe.
+ */
+public class CatalogValidator(
+    private val fileNames: CatalogFileNames = CatalogFileNames(),
+    private val splitThreshold: SplitThreshold = SplitThreshold(),
+) {
+
+    /** Stable problem codes. */
+    public object Codes {
+        public const val MISSING_DEFAULT: String = "missing-default-value"
+        public const val MISSING_TRANSLATION: String = "missing-translation"
+        public const val FORMAT_MISMATCH: String = "format-argument-mismatch"
+        public const val PLURAL_OTHER_MISSING: String = "plural-other-missing"
+        public const val PLURAL_CATEGORY_MISSING: String = "plural-category-missing"
+        public const val ARRAY_SIZE_MISMATCH: String = "array-size-mismatch"
+        public const val NO_MODULES: String = "no-modules"
+        public const val UNKNOWN_MODULE: String = "unknown-module"
+        public const val KEY_COLLISION: String = "accessor-collision"
+        public const val UNSUPPORTED_LOCALE: String = "unsupported-locale"
+        public const val NON_TRANSLATABLE_TRANSLATED: String = "non-translatable-has-translations"
+        public const val SPLIT_RECOMMENDED: String = "split-recommended"
+        public const val SUSPECTED_RENAME: String = "suspected-rename"
+    }
+
+    /** Runs all checks on [catalog]. */
+    public fun validate(catalog: Catalog, context: ValidationContext = ValidationContext()): List<CatalogProblem> {
+        val problems = mutableListOf<CatalogProblem>()
+        catalog.entries.values.forEach { entry -> checkEntry(entry, catalog, context, problems) }
+        checkAccessorCollisions(catalog, problems)
+        checkLocalesPerPlatform(catalog, context, problems)
+        checkSplit(catalog, context, problems)
+        return problems
+    }
+
+    /**
+     * Detects keys that were probably renamed by an external edit: a key that disappeared and a new key with
+     * identical type, modules and values. The IDE offers to apply them as a refactoring so that `Res.string.*`
+     * usages follow.
+     *
+     * @return pairs of old key → new key.
+     */
+    public fun detectRenames(previous: Catalog, current: Catalog): List<Pair<String, String>> {
+        val removed = previous.entries.keys - current.entries.keys
+        val added = (current.entries.keys - previous.entries.keys).toMutableSet()
+        return removed.sorted().mapNotNull { oldKey ->
+            val old = previous.entries.getValue(oldKey)
+            val match = added.sorted().firstOrNull { newKey ->
+                val new = current.entries.getValue(newKey)
+                new.type == old.type && new.modules == old.modules && new.values == old.values
+            }
+            match?.let { added -= it; oldKey to it }
+        }
+    }
+
+    /** Converts [detectRenames] results into warnings. */
+    public fun renameProblems(renames: List<Pair<String, String>>): List<CatalogProblem> = renames.map { (old, new) ->
+        problem(WARNING, Codes.SUSPECTED_RENAME, new, "Key '$old' seems to have been renamed to '$new'. Apply the rename in the IDE so that Res.* usages and imports are updated.")
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun checkEntry(entry: CatalogEntry, catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
+        val key = entry.key
+        val default = entry.values[catalog.defaultLocale]
+        if (default == null) {
+            problems += problem(ERROR, Codes.MISSING_DEFAULT, key, "'$key' has no value for the default locale '${catalog.defaultLocale}' and cannot be generated")
+        }
+
+        if (entry.modules.isEmpty()) {
+            problems += problem(WARNING, Codes.NO_MODULES, key, "'$key' is not assigned to any module and will not be generated")
+        }
+        context.modulePlatforms?.let { known ->
+            entry.modules.filter { it !in known }.forEach {
+                problems += problem(ERROR, Codes.UNKNOWN_MODULE, key, "'$key' targets module '$it', which does not exist or does not use Android / Compose resources")
+            }
+        }
+
+        if (!entry.translatable) {
+            val translated = entry.values.keys - catalog.defaultLocale
+            if (translated.isNotEmpty()) {
+                problems += problem(WARNING, Codes.NON_TRANSLATABLE_TRANSLATED, key, "'$key' is not translatable; values for ${translated.joinToString()} are ignored")
+            }
+        } else {
+            catalog.locales.filter { it != catalog.defaultLocale && it !in entry.values }.forEach { locale ->
+                problems += problem(WARNING, Codes.MISSING_TRANSLATION, key, "'$key' is not translated to '$locale' (the default value is used)")
+            }
+        }
+
+        entry.values.forEach { (locale, value) ->
+            if (value is ResourceValue.Plural) checkPlural(key, locale, value, problems)
+        }
+        if (default != null) checkConsistency(key, catalog.defaultLocale, default, entry.values, problems)
+    }
+
+    private fun checkPlural(key: String, locale: LocaleTag, value: ResourceValue.Plural, problems: MutableList<CatalogProblem>) {
+        if (PluralCategory.OTHER !in value.forms) {
+            problems += problem(ERROR, Codes.PLURAL_OTHER_MISSING, key, "Plural '$key' ($locale) has no 'other' form, which is required as fallback")
+        }
+        val missing = PluralRules.requiredCategories(locale) - value.forms.keys
+        if (missing.isNotEmpty()) {
+            problems += problem(
+                WARNING, Codes.PLURAL_CATEGORY_MISSING, key,
+                "Plural '$key' ($locale) is missing ${missing.sortedBy { it.ordinal }.joinToString { "'${it.yamlName}'" }}, which '${locale.language}' uses",
+            )
+        }
+    }
+
+    /** Compares format arguments (and array sizes) of every translation with the default value. */
+    private fun checkConsistency(
+        key: String,
+        defaultLocale: LocaleTag,
+        default: ResourceValue,
+        values: Map<LocaleTag, ResourceValue>,
+        problems: MutableList<CatalogProblem>,
+    ) {
+        val reference = signatureOf(default)
+        values.filterKeys { it != defaultLocale }.forEach { (locale, value) ->
+            val signature = signatureOf(value)
+            val mismatch = describeMismatch(reference, signature)
+            if (mismatch != null) {
+                problems += problem(ERROR, Codes.FORMAT_MISMATCH, key, "'$key' ($locale) uses different format arguments than '$defaultLocale': $mismatch")
+            }
+            if (default is ResourceValue.StringArray && value is ResourceValue.StringArray && default.items.size != value.items.size) {
+                problems += problem(WARNING, Codes.ARRAY_SIZE_MISMATCH, key, "Array '$key' has ${value.items.size} items in '$locale' but ${default.items.size} in '$defaultLocale'")
+            }
+        }
+    }
+
+    /** Union of the argument signatures of all texts of [value]; plural forms may legitimately omit arguments. */
+    private fun signatureOf(value: ResourceValue): Map<Int, Char> = when (value) {
+        is ResourceValue.Text -> FormatArgs.signature(value.text)
+        is ResourceValue.Plural -> value.forms.values.map(FormatArgs::signature).fold(emptyMap()) { acc, s -> acc + s }
+        is ResourceValue.StringArray -> emptyMap()
+    }.mapValues { FormatArgs.kind(it.value) }
+
+    private fun describeMismatch(reference: Map<Int, Char>, actual: Map<Int, Char>): String? {
+        val missing = reference.keys - actual.keys
+        val extra = actual.keys - reference.keys
+        val differentKind = reference.keys.intersect(actual.keys).filter {
+            val a = reference.getValue(it)
+            val b = actual.getValue(it)
+            a != b && a != 's' && b != 's'
+        }
+        if (missing.isEmpty() && extra.isEmpty() && differentKind.isEmpty()) return null
+        return buildList {
+            if (missing.isNotEmpty()) add("missing argument(s) ${missing.sorted().joinToString { "#$it" }}")
+            if (extra.isNotEmpty()) add("unexpected argument(s) ${extra.sorted().joinToString { "#$it" }}")
+            differentKind.sorted().forEach { add("argument #$it has a different type") }
+        }.joinToString("; ")
+    }
+
+    /**
+     * Android and Compose generate accessors from keys; `a.b` and `a_b` end up as the same identifier and would
+     * clash in a module that contains both.
+     */
+    private fun checkAccessorCollisions(catalog: Catalog, problems: MutableList<CatalogProblem>) {
+        catalog.modules.forEach { module ->
+            catalog.entries.values.filter { module in it.modules }
+                .groupBy { it.type to it.key.replace('.', '_') }
+                .filterValues { it.size > 1 }
+                .forEach { (_, clashing) ->
+                    val keys = clashing.map { it.key }.sorted()
+                    problems += problem(ERROR, Codes.KEY_COLLISION, keys.first(), "Keys ${keys.joinToString { "'$it'" }} produce the same accessor in module '$module'")
+                }
+        }
+    }
+
+    private fun checkLocalesPerPlatform(catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
+        val platforms = context.modulePlatforms ?: return
+        val composeModules = catalog.modules.filter { platforms[it] == ResourcePlatform.COMPOSE }
+        if (composeModules.isEmpty()) return
+        catalog.locales.filter { it != catalog.defaultLocale && ResourcePlatform.COMPOSE.valuesFolder(it, isDefault = false) == null }
+            .forEach { locale ->
+                problems += CatalogProblem(
+                    fileNames.baseFileName, null,
+                    "Locale '$locale' cannot be expressed as a Compose Multiplatform resource qualifier (only language and 2-letter region are supported); it is skipped for ${composeModules.joinToString()}",
+                    WARNING, code = Codes.UNSUPPORTED_LOCALE,
+                )
+            }
+    }
+
+    private fun checkSplit(catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
+        if (context.layout != CatalogLayout.INLINE) return
+        if (catalog.entries.size > splitThreshold.maxEntries || catalog.locales.size > splitThreshold.maxLocales) {
+            problems += CatalogProblem(
+                fileNames.baseFileName, null,
+                "The catalog has ${catalog.entries.size} keys and ${catalog.locales.size} locales; consider splitting it into one file per locale (kmpResourcesSplit)",
+                WARNING, code = Codes.SPLIT_RECOMMENDED,
+            )
+        }
+    }
+
+    private fun problem(severity: CatalogProblem.Severity, code: String, key: String, message: String) =
+        CatalogProblem(fileNames.baseFileName, null, message, severity, key, code)
+}

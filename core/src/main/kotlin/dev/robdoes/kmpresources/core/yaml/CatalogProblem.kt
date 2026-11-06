@@ -8,6 +8,8 @@ package dev.robdoes.kmpresources.core.yaml
  * @property message human-readable description in English.
  * @property severity whether the problem prevents generation.
  * @property key the affected resource key, if any.
+ * @property code stable identifier of the check (e.g. `missing-translation`) for filtering and IDE quick fixes;
+ *   `null` for syntax problems.
  */
 public data class CatalogProblem(
     val fileName: String,
@@ -15,6 +17,7 @@ public data class CatalogProblem(
     val message: String,
     val severity: Severity = Severity.ERROR,
     val key: String? = null,
+    val code: String? = null,
 ) {
     /** Problem severity. */
     public enum class Severity { ERROR, WARNING }
