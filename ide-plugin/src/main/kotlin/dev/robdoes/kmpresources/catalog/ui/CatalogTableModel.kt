@@ -15,28 +15,46 @@ internal enum class CatalogFilter(val messageKey: String) {
     CLASHES("catalog.filter.clashes"),
     DUPLICATES("catalog.filter.duplicates"),
     MISSING_TRANSLATIONS("catalog.filter.missing"),
+    UNUSED("catalog.filter.unused"),
+    ;
+
+    /** Filters that show groups of related entries next to each other. */
+    val isGrouped: Boolean get() = this == CLASHES || this == DUPLICATES
 }
 
 /** Status shown in the first column; ordered by importance for sorting. */
 internal enum class RowStatus { ERROR, CLASH, WARNING, DUPLICATE, OK }
 
-/** One table row: an entry plus everything the renderers need. */
-internal data class CatalogRow(val entry: CatalogEntry, val problems: List<CatalogProblem>) {
+/**
+ * One table row: an entry plus everything renderers and the detail view need.
+ *
+ * @property clashVariants other entries with the same name but different values (name clash).
+ * @property duplicateEntries other entries with a different name but the same default value.
+ * @property unused whether no `Res.*` reference to this resource was found (`null` = not computed yet).
+ */
+internal data class CatalogRow(
+    val entry: CatalogEntry,
+    val problems: List<CatalogProblem>,
+    val clashVariants: List<CatalogEntry>,
+    val duplicateEntries: List<CatalogEntry>,
+    val unused: Boolean?,
+) {
 
     val status: RowStatus = when {
         problems.any { it.severity == CatalogProblem.Severity.ERROR } -> RowStatus.ERROR
         problems.any { it.code == Codes.NAME_CLASH } -> RowStatus.CLASH
         problems.any { it.severity == CatalogProblem.Severity.WARNING && it.code != Codes.MERGEABLE } -> RowStatus.WARNING
-        entry.duplicates.isNotEmpty() || problems.any { it.code == Codes.MERGEABLE } -> RowStatus.DUPLICATE
+        duplicateEntries.isNotEmpty() || problems.any { it.code == Codes.MERGEABLE } -> RowStatus.DUPLICATE
         else -> RowStatus.OK
     }
 
     fun matches(filter: CatalogFilter): Boolean = when (filter) {
         CatalogFilter.ALL -> true
         CatalogFilter.PROBLEMS -> problems.isNotEmpty()
-        CatalogFilter.CLASHES -> problems.any { it.code == Codes.NAME_CLASH || it.code == Codes.NAME_CONFLICT_IN_MODULE }
-        CatalogFilter.DUPLICATES -> entry.duplicates.isNotEmpty() || problems.any { it.code == Codes.MERGEABLE }
+        CatalogFilter.CLASHES -> clashVariants.isNotEmpty() || problems.any { it.code == Codes.NAME_CONFLICT_IN_MODULE }
+        CatalogFilter.DUPLICATES -> duplicateEntries.isNotEmpty()
         CatalogFilter.MISSING_TRANSLATIONS -> problems.any { it.code == Codes.MISSING_TRANSLATION }
+        CatalogFilter.UNUSED -> unused == true
     }
 
     fun matches(search: String): Boolean {
@@ -47,6 +65,13 @@ internal data class CatalogRow(val entry: CatalogEntry, val problems: List<Catal
             entry.context?.contains(needle, ignoreCase = true) == true ||
             entry.modules.any { it.value.contains(needle, ignoreCase = true) } ||
             entry.values.values.any { display(it).contains(needle, ignoreCase = true) }
+    }
+
+    /** Key used to keep related rows together in grouped filters. */
+    fun groupKey(filter: CatalogFilter, defaultLocale: LocaleTag): String = when (filter) {
+        CatalogFilter.CLASHES -> "${entry.type}:${entry.name}"
+        CatalogFilter.DUPLICATES -> "${entry.type}:${display(entry.values[defaultLocale])}"
+        else -> entry.id
     }
 
     companion object {
@@ -66,20 +91,48 @@ internal data class CatalogRow(val entry: CatalogEntry, val problems: List<Catal
  */
 internal class CatalogTableModel : AbstractTableModel() {
 
-    private var locales: List<LocaleTag> = emptyList()
+    var locales: List<LocaleTag> = emptyList()
+        private set
+    private var defaultLocale: LocaleTag? = null
     private var allRows: List<CatalogRow> = emptyList()
     private var rows: List<CatalogRow> = emptyList()
-    private var filter: CatalogFilter = CatalogFilter.ALL
+    private var groupIndex: IntArray = IntArray(0)
+    private var unusedIds: Set<String>? = null
+
+    var filter: CatalogFilter = CatalogFilter.ALL
+        private set
     private var search: String = ""
 
     /** Total number of entries before filtering. */
     val totalCount: Int get() = allRows.size
 
     fun setState(state: CatalogState.Loaded) {
-        val localesChanged = state.catalog.locales != locales
-        locales = state.catalog.locales
-        allRows = state.catalog.entries.values.map { CatalogRow(it, state.problemsById[it.id].orEmpty()) }
+        val catalog = state.catalog
+        val localesChanged = catalog.locales != locales
+        locales = catalog.locales
+        defaultLocale = catalog.defaultLocale
+        val byName = catalog.entries.values.groupBy { it.type to it.name }
+        val byDefaultValue = catalog.entries.values.groupBy { it.type to it.values[catalog.defaultLocale] }
+        allRows = catalog.entries.values.map { entry ->
+            val sameName = byName.getValue(entry.type to entry.name) - entry
+            CatalogRow(
+                entry = entry,
+                problems = state.problemsById[entry.id].orEmpty(),
+                clashVariants = sameName.filter { it.values != entry.values },
+                duplicateEntries = entry.values[catalog.defaultLocale]
+                    ?.let { byDefaultValue[entry.type to it].orEmpty() - entry }.orEmpty()
+                    .filter { it.name != entry.name },
+                unused = unusedIds?.let { entry.id in it },
+            )
+        }
         applyFilter(structureChanged = localesChanged)
+    }
+
+    /** Sets the result of the usage search; `null` means "not computed". */
+    fun setUnused(ids: Set<String>?) {
+        unusedIds = ids
+        allRows = allRows.map { it.copy(unused = ids?.let { set -> it.entry.id in set }) }
+        applyFilter(structureChanged = false)
     }
 
     /** Removes all rows and columns (used for empty states). */
@@ -97,8 +150,26 @@ internal class CatalogTableModel : AbstractTableModel() {
 
     fun rowAt(index: Int): CatalogRow = rows[index]
 
+    fun indexOf(id: String): Int = rows.indexOfFirst { it.entry.id == id }
+
+    /** Index of the group a row belongs to in grouped filters (used for alternating backgrounds). */
+    fun groupOf(index: Int): Int = groupIndex.getOrElse(index) { 0 }
+
     private fun applyFilter(structureChanged: Boolean) {
-        rows = allRows.filter { it.matches(filter) && it.matches(search) }
+        val matching = allRows.filter { it.matches(filter) && it.matches(search) }
+        val locale = defaultLocale
+        rows = if (filter.isGrouped && locale != null) {
+            matching.sortedWith(compareBy({ it.groupKey(filter, locale) }, { it.entry.id }))
+        } else {
+            matching
+        }
+        groupIndex = IntArray(rows.size).also { groups ->
+            var group = 0
+            for (i in rows.indices) {
+                if (i > 0 && locale != null && rows[i].groupKey(filter, locale) != rows[i - 1].groupKey(filter, locale)) group++
+                groups[i] = group
+            }
+        }
         if (structureChanged) fireTableStructureChanged() else fireTableDataChanged()
     }
 
@@ -134,11 +205,6 @@ internal class CatalogTableModel : AbstractTableModel() {
     }
 
     override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean = false
-
-    /** Whether [column] shows a translation. */
-    fun isLocaleColumn(column: Int): Boolean = column in FIXED_LEADING until FIXED_LEADING + locales.size
-
-    fun isModulesColumn(column: Int): Boolean = column == FIXED_LEADING + locales.size
 
     companion object {
         const val COL_STATUS = 0

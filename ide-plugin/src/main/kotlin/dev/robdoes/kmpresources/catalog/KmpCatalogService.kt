@@ -28,6 +28,7 @@ import dev.robdoes.kmpresources.settings.KmpResourcesProjectSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,6 +93,13 @@ internal class KmpCatalogService(private val project: Project, private val scope
     fun observe(parent: Disposable, onState: (CatalogState) -> Unit) {
         val job = scope.launch(Dispatchers.EDT) { state.collect { onState(it) } }
         Disposer.register(parent) { job.cancel() }
+    }
+
+    /** Runs [block] in this service's scope until [parent] is disposed (for UI-triggered background work). */
+    fun launch(parent: Disposable, block: suspend CoroutineScope.() -> Unit): Job {
+        val job = scope.launch(block = block)
+        Disposer.register(parent) { job.cancel() }
+        return job
     }
 
     /** Asks for a reload; cheap and safe to call from any thread. */
