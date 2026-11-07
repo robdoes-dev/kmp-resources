@@ -68,6 +68,12 @@ class CatalogWriterTest {
             locales:
               - en-US
               - de-DE
+            settings:
+              layout: auto
+              splitThreshold:
+                maxEntries: 500
+                maxLocales: 4
+              defaultFileName: "strings.xml"
             strings:
               ":feature:a/title":
                 type: string

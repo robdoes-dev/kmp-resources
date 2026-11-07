@@ -30,7 +30,6 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
     override fun apply(settings: Settings) {
         val extension = settings.extensions.create("kmpResources", KmpResourcesExtension::class.java).apply {
             catalogFile.convention(settings.layout.settingsDirectory.file(DEFAULT_CATALOG))
-            defaultFileName.convention("strings.xml")
             generateOnBuild.convention(true)
         }
 
@@ -72,7 +71,6 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.modulePath.set(project.path)
             task.moduleDir.set(project.layout.projectDirectory)
             task.platform.set(platform)
-            task.defaultFileName.set(extension.defaultFileName)
             task.overwriteModified.set(project.providers.gradleProperty("kmpResources.overwriteModified").map(String::toBoolean).orElse(false))
             task.backupRoot.set(project.layout.buildDirectory.dir("kmpResources/backup"))
         }

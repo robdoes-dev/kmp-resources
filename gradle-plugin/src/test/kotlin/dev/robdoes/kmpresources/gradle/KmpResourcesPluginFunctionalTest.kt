@@ -176,8 +176,9 @@ class KmpResourcesPluginFunctionalTest {
 
         build("kmpResourcesSplit")
         assertTrue(file("kmp-resources.de-DE.yml").isFile)
+        assertContains(file("kmp-resources.yml").readText(), "layout: split")
         build("kmpResourcesMerge")
         assertFalse(file("kmp-resources.de-DE.yml").exists())
-        assertEquals(inline, file("kmp-resources.yml").readText())
+        assertEquals(inline.replace("layout: auto", "layout: inline"), file("kmp-resources.yml").readText())
     }
 }

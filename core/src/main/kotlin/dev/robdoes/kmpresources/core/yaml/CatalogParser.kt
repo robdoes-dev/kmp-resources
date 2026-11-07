@@ -2,6 +2,9 @@ package dev.robdoes.kmpresources.core.yaml
 
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.CatalogSettings
+import dev.robdoes.kmpresources.core.model.LayoutMode
+import dev.robdoes.kmpresources.core.model.SplitThreshold
 import dev.robdoes.kmpresources.core.model.ClashResolution
 import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.model.LocaleTag
@@ -94,6 +97,7 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 locales = header.locales,
                 entries = entries,
                 schemaVersion = header.schemaVersion,
+                settings = header.settings,
             ),
             problems,
         )
@@ -107,6 +111,7 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
         val defaultLocale: LocaleTag,
         val locales: List<LocaleTag>,
         val entries: Map<String, EntryDraft>,
+        val settings: CatalogSettings,
     )
 
     private class EntryDraft(
@@ -166,7 +171,36 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 parseEntry(key, valueNode, locales.toSet(), ctx)?.let { entries[key] = it }
             }
         }
-        return Header(schemaVersion, defaultLocale, locales, entries)
+        val settings = fields["settings"]?.takeUnless { it.isNull() }?.let { parseSettings(it, ctx) } ?: CatalogSettings()
+        return Header(schemaVersion, defaultLocale, locales, entries, settings)
+    }
+
+    private fun parseSettings(node: Node, ctx: FileContext): CatalogSettings {
+        val map = ctx.mapping(node, "settings") ?: return CatalogSettings()
+        val fields = ctx.fields(map, SETTINGS_FIELDS, "settings")
+        val defaults = CatalogSettings()
+        val layout = fields["layout"]?.let { layoutNode ->
+            ctx.scalar(layoutNode, "layout")?.let { raw ->
+                LayoutMode.fromYamlName(raw) ?: run {
+                    ctx.error(layoutNode, "Unknown layout '$raw' (expected ${LayoutMode.entries.joinToString { it.yamlName }})")
+                    null
+                }
+            }
+        } ?: defaults.layout
+        val threshold = fields["splitThreshold"]?.let { thresholdNode ->
+            val thresholdMap = ctx.mapping(thresholdNode, "splitThreshold") ?: return@let null
+            val values = ctx.fields(thresholdMap, setOf("maxEntries", "maxLocales"), "splitThreshold")
+            fun int(name: String, default: Int): Int = values[name]?.let { n ->
+                ctx.scalar(n, name)?.toIntOrNull()?.takeIf { it > 0 } ?: run { ctx.error(n, "'$name' must be a positive integer"); null }
+            } ?: default
+            SplitThreshold(int("maxEntries", defaults.splitThreshold.maxEntries), int("maxLocales", defaults.splitThreshold.maxLocales))
+        } ?: defaults.splitThreshold
+        val defaultFileName = fields["defaultFileName"]?.let { nameNode ->
+            ctx.scalar(nameNode, "defaultFileName")?.takeIf { FILE_NAME.matches(it) } ?: run {
+                ctx.error(nameNode, "'defaultFileName' must be a file name ending in .xml, e.g. strings.xml"); null
+            }
+        } ?: defaults.defaultFileName
+        return CatalogSettings(layout, threshold, defaultFileName)
     }
 
     private fun parseEntry(key: String, node: Node, knownLocales: Set<LocaleTag>, ctx: FileContext): EntryDraft? {
@@ -412,7 +446,9 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
     }
 
     private companion object {
-        val ROOT_FIELDS = setOf("schemaVersion", "defaultLocale", "locales", "strings")
+        val ROOT_FIELDS = setOf("schemaVersion", "defaultLocale", "locales", "settings", "strings")
+        val SETTINGS_FIELDS = setOf("layout", "splitThreshold", "defaultFileName")
+        val FILE_NAME = Regex("""^[A-Za-z0-9_.\-]+\.xml$""")
         val ENTRY_FIELDS = setOf(
             "type", "name", "context", "modules", "translatable", "sourceSet", "xmlComment", "duplicates", "resolution", "values",
         )

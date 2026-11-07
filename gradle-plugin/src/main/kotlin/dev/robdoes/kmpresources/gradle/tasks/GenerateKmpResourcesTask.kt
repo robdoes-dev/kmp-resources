@@ -49,10 +49,6 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     @get:Optional
     public abstract val platform: Property<ResourcePlatform>
 
-    /** File name for newly created files. */
-    @get:Input
-    public abstract val defaultFileName: Property<String>
-
     /** Overwrite generated files that were edited by hand (`-PkmpResources.overwriteModified=true`). */
     @get:Input
     public abstract val overwriteModified: Property<Boolean>
@@ -105,7 +101,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             moduleDir = moduleDirectory,
             platform = resourcePlatform,
             catalogFileName = catalogFiles.baseFile.name,
-            defaultFileName = defaultFileName.get(),
+            defaultFileName = catalog.settings.defaultFileName,
             backupDir = backupDir,
             overwriteModified = overwriteModified.get(),
         ).apply(plan)

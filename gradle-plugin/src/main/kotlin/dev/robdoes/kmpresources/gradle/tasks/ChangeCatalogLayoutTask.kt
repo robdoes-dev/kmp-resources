@@ -1,5 +1,6 @@
 package dev.robdoes.kmpresources.gradle.tasks
 
+import dev.robdoes.kmpresources.core.model.LayoutMode
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
@@ -31,7 +32,9 @@ public abstract class ChangeCatalogLayoutTask : DefaultTask() {
     @TaskAction
     public fun rewrite() {
         val catalogFiles = CatalogFiles(catalogFile.get().asFile)
-        val catalog = catalogFiles.parseOrThrow()
+        // Persist the choice in the catalog settings so the IDE and later writes keep this layout.
+        val mode = if (layout.get() == CatalogLayout.SPLIT) LayoutMode.SPLIT else LayoutMode.INLINE
+        val catalog = catalogFiles.parseOrThrow().let { it.copy(settings = it.settings.copy(layout = mode)) }
         val files = CatalogWriter(catalogFiles.fileNames).write(catalog, layout.get())
         val directory = catalogFiles.baseFile.parentFile
         catalogFiles.localeFiles.filter { it.name !in files }.forEach { obsolete ->

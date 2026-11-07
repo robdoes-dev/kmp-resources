@@ -24,6 +24,9 @@ import dev.robdoes.kmpresources.core.model.ResourceValue
  */
 public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFileNames()) {
 
+    /** Renders [catalog] in the layout its settings ask for (see [CatalogLayout.of]). */
+    public fun write(catalog: Catalog): Map<String, String> = write(catalog, CatalogLayout.of(catalog))
+
     /**
      * Renders [catalog] in the given [layout].
      *
@@ -47,6 +50,12 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
         appendLine("defaultLocale: ${catalog.defaultLocale}")
         appendLine("locales:")
         catalog.locales.forEach { appendLine("  - $it") }
+        appendLine("settings:")
+        appendLine("  layout: ${catalog.settings.layout.yamlName}")
+        appendLine("  splitThreshold:")
+        appendLine("    maxEntries: ${catalog.settings.splitThreshold.maxEntries}")
+        appendLine("    maxLocales: ${catalog.settings.splitThreshold.maxLocales}")
+        appendLine("  defaultFileName: ${quote(catalog.settings.defaultFileName)}")
         if (catalog.entries.isEmpty()) {
             appendLine("strings: {}")
             return@buildString

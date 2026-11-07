@@ -111,6 +111,30 @@ class CatalogParserTest {
     }
 
     @Test
+    fun `parses settings and falls back to defaults`() {
+        val custom = success(
+            parser.parse(
+                base(
+                    """
+                    schemaVersion: 1
+                    defaultLocale: en-US
+                    settings:
+                      layout: split
+                      splitThreshold: { maxEntries: 50 }
+                      defaultFileName: "string.xml"
+                    """,
+                ),
+            ),
+        ).catalog.settings
+        assertEquals(dev.robdoes.kmpresources.core.model.LayoutMode.SPLIT, custom.layout)
+        assertEquals(dev.robdoes.kmpresources.core.model.SplitThreshold(50, 4), custom.splitThreshold)
+        assertEquals("string.xml", custom.defaultFileName)
+
+        assertEquals(dev.robdoes.kmpresources.core.model.CatalogSettings(), success(parser.parse(base("schemaVersion: 1\ndefaultLocale: en-US\n"))).catalog.settings)
+        failure(parser.parse(base("schemaVersion: 1\ndefaultLocale: en-US\nsettings: { layout: sideways, defaultFileName: x.txt }\n")))
+    }
+
+    @Test
     fun `keeps YAML-looking texts verbatim`() {
         val catalog = success(
             parser.parse(

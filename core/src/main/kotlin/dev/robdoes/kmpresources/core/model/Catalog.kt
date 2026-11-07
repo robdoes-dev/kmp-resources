@@ -90,12 +90,14 @@ public object EntryIds {
  * @property defaultLocale the locale rendered into the unqualified `values/` directory.
  * @property locales all locales of the project, including [defaultLocale], in declaration order.
  * @property entries all resources keyed by [CatalogEntry.id], sorted by id.
+ * @property settings team-wide settings from the `settings:` block.
  */
 public data class Catalog(
     val defaultLocale: LocaleTag,
     val locales: List<LocaleTag>,
     val entries: Map<String, CatalogEntry>,
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
+    val settings: CatalogSettings = CatalogSettings(),
 ) {
 
     /** All modules referenced by at least one entry, sorted. */

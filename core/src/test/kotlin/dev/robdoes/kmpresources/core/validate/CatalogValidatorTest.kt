@@ -143,10 +143,17 @@ class CatalogValidatorTest {
     }
 
     @Test
-    fun `recommends splitting large inline catalogs`() {
-        val small = CatalogValidator(splitThreshold = SplitThreshold(maxEntries = 1))
-        val problems = small.validate(catalog(text("a", en to "a", de to "a"), text("b", en to "b", de to "b")))
-        assertEquals(listOf(Codes.SPLIT_RECOMMENDED), problems.map { it.code })
+    fun `recommends splitting only for explicit inline layout`() {
+        val settings = dev.robdoes.kmpresources.core.model.CatalogSettings(
+            layout = dev.robdoes.kmpresources.core.model.LayoutMode.INLINE,
+            splitThreshold = dev.robdoes.kmpresources.core.model.SplitThreshold(maxEntries = 1),
+        )
+        val big = catalog(text("a", en to "a", de to "a"), text("b", en to "b", de to "b")).copy(settings = settings)
+        assertEquals(listOf(Codes.SPLIT_RECOMMENDED), validator.validate(big).map { it.code })
+
+        val auto = big.copy(settings = settings.copy(layout = dev.robdoes.kmpresources.core.model.LayoutMode.AUTO))
+        assertEquals(emptyList(), validator.validate(auto), "auto splits by itself")
+        assertEquals(dev.robdoes.kmpresources.core.yaml.CatalogLayout.SPLIT, dev.robdoes.kmpresources.core.yaml.CatalogLayout.of(auto))
     }
 
     @Test

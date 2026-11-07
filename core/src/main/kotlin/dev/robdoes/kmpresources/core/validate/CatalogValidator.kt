@@ -3,6 +3,7 @@ package dev.robdoes.kmpresources.core.validate
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.ClashResolution
+import dev.robdoes.kmpresources.core.model.LayoutMode
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.PluralCategory
@@ -27,12 +28,6 @@ public data class ValidationContext(
 )
 
 /**
- * Thresholds of the split recommendation: once a catalog exceeds one of them while stored [CatalogLayout.INLINE],
- * a warning suggests splitting it into one file per locale.
- */
-public data class SplitThreshold(val maxEntries: Int = 500, val maxLocales: Int = 4)
-
-/**
  * Semantic checks on a parsed [Catalog]. Syntax problems are already reported by the parser.
  *
  * Errors block generation because the result would not build or would crash at runtime; warnings point to
@@ -42,7 +37,6 @@ public data class SplitThreshold(val maxEntries: Int = 500, val maxLocales: Int 
  */
 public class CatalogValidator(
     private val fileNames: CatalogFileNames = CatalogFileNames(),
-    private val splitThreshold: SplitThreshold = SplitThreshold(),
 ) {
 
     /** Stable problem codes. */
@@ -278,12 +272,13 @@ public class CatalogValidator(
             }
     }
 
+    /** Only an explicit `layout: inline` gets a recommendation; `auto` splits by itself when writing. */
     private fun checkSplit(catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
-        if (context.layout != CatalogLayout.INLINE) return
-        if (catalog.entries.size > splitThreshold.maxEntries || catalog.locales.size > splitThreshold.maxLocales) {
+        if (context.layout != CatalogLayout.INLINE || catalog.settings.layout != LayoutMode.INLINE) return
+        if (catalog.settings.splitThreshold.isExceededBy(catalog)) {
             problems += CatalogProblem(
                 fileNames.baseFileName, null,
-                "The catalog has ${catalog.entries.size} keys and ${catalog.locales.size} locales; consider splitting it into one file per locale (kmpResourcesSplit)",
+                "The catalog has ${catalog.entries.size} keys and ${catalog.locales.size} locales; consider 'layout: split' or 'layout: auto' in its settings",
                 WARNING, code = Codes.SPLIT_RECOMMENDED,
             )
         }

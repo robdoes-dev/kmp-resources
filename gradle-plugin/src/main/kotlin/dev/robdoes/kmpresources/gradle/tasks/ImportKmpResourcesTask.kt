@@ -8,7 +8,6 @@ import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
-import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
 import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
@@ -150,7 +149,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
         catalogFiles.allFiles.filter { it.isFile }.forEach { it.copyTo(backupRoot.resolve("catalog/${it.name}"), overwrite = true) }
 
         // 2. Write the catalog.
-        val written = CatalogWriter(catalogFiles.fileNames).write(result.catalog, CatalogLayout.INLINE)
+        val written = CatalogWriter(catalogFiles.fileNames).write(result.catalog)
         catalogFiles.localeFiles.forEach { it.delete() }
         written.forEach { (name, content) -> File(catalogFiles.baseFile.parentFile, name).writeText(content) }
         logger.lifecycle("KMP Resources: wrote {}", catalogFiles.baseFile)
@@ -169,7 +168,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
                 moduleDir = moduleDir,
                 platform = platform,
                 catalogFileName = catalogFiles.baseFile.name,
-                defaultFileName = "strings.xml",
+                defaultFileName = result.catalog.settings.defaultFileName,
                 backupDir = backupRoot.resolve("regenerated${module.value.replace(':', '/')}"),
                 adoptExisting = true,
             ).apply(ResourceGenerator.plan(result.catalog, module, platform, moduleSourceSets.getValue(module)))

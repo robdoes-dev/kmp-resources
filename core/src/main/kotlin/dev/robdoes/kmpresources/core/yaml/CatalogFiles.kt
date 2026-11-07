@@ -20,6 +20,17 @@ public enum class CatalogLayout {
 
     /** Metadata and default-locale values in the base file, one `<base>.<locale>.yml` file per other locale. */
     SPLIT,
+    ;
+
+    public companion object {
+        /** The layout [catalog] should be written in according to its [CatalogSettings.layout]. */
+        public fun of(catalog: dev.robdoes.kmpresources.core.model.Catalog): CatalogLayout = when (catalog.settings.layout) {
+            dev.robdoes.kmpresources.core.model.LayoutMode.INLINE -> INLINE
+            dev.robdoes.kmpresources.core.model.LayoutMode.SPLIT -> SPLIT
+            dev.robdoes.kmpresources.core.model.LayoutMode.AUTO ->
+                if (catalog.settings.splitThreshold.isExceededBy(catalog)) SPLIT else INLINE
+        }
+    }
 }
 
 /**
