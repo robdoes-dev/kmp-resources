@@ -4,6 +4,7 @@ import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.tasks.ChangeCatalogLayoutTask
+import dev.robdoes.kmpresources.gradle.tasks.CheckAllKmpResourcesTask
 import dev.robdoes.kmpresources.gradle.tasks.CheckKmpResourcesTask
 import dev.robdoes.kmpresources.gradle.tasks.GenerateKmpResourcesTask
 import dev.robdoes.kmpresources.gradle.tasks.ImportKmpResourcesTask
@@ -120,10 +121,11 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.description = "Regenerates string resources and accessors. Usage: ./gradlew kmpResourcesSync [-Pmod=:feature:a,:feature:b]"
             task.dependsOn(requestedModules.map { path -> if (path == ":") ":$SYNC_TASK" else "$path:$SYNC_TASK" })
         }
-        project.tasks.register("kmpResourcesCheck") { task ->
+        project.tasks.register("kmpResourcesCheck", CheckAllKmpResourcesTask::class.java) { task ->
             task.group = GROUP
-            task.description = "Checks all modules against the KMP Resources catalog."
-            task.dependsOn(projectDirs.keys.map { path -> if (path == ":") ":$CHECK_TASK" else "$path:$CHECK_TASK" })
+            task.description = "Checks the catalog and all modules and prints one report."
+            task.catalogFile.set(extension.catalogFile)
+            task.modules.set(project.provider { projectDirs })
         }
         project.tasks.register("kmpResourcesImport", ImportKmpResourcesTask::class.java) { task ->
             task.group = GROUP

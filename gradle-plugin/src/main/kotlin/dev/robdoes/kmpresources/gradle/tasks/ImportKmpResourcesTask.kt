@@ -200,6 +200,10 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
             "Duplicate values – different names, same text; candidates for merging in the IDE",
             report.duplicates.map { "${it.keys.joinToString()} = ${it.defaultValue.display()}" },
         )
+        section(
+            "Old escapes – \\' or \\\" in Compose files is shown literally in the app; imported unchanged, fix the text in the catalog",
+            report.legacyEscapes,
+        )
         section("Not imported", report.skipped)
         if (report.blocking.isEmpty() && extraBlocking.isEmpty()) appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
     }

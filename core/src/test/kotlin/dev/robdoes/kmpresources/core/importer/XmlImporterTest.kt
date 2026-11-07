@@ -56,6 +56,15 @@ class XmlImporterTest {
         assertEquals(listOf("save"), catalog.entries.getValue(":feature:hashtag/button_save").duplicates)
         assertEquals(listOf(":feature:hashtag/button_save"), save.duplicates)
         assertTrue(result.report.skipped.single().contains("values-night"))
+        assertEquals(emptyList(), result.report.legacyEscapes, "\\' in Android files is correct escaping")
+    }
+
+    @Test
+    fun `reports old escapes in compose files without changing them`() {
+        val result = XmlImporter.import(listOf(compose(timer, "values", """<string name="dont">Don\'t</string>""")), en)
+        assertEquals(ResourceValue.Text("Don\\'t"), result.catalog.entries.getValue(":feature:timer/dont").values[en])
+        assertTrue(result.report.legacyEscapes.single().contains("'dont'"))
+        assertTrue(result.report.isSafeToApply)
     }
 
     @Test

@@ -62,6 +62,7 @@ public class CatalogValidator(
         public const val NON_TRANSLATABLE_TRANSLATED: String = "non-translatable-has-translations"
         public const val SPLIT_RECOMMENDED: String = "split-recommended"
         public const val SUSPECTED_RENAME: String = "suspected-rename"
+        public const val LITERAL_ESCAPE: String = "literal-escape"
     }
 
     /** Runs all checks on [catalog]. */
@@ -138,6 +139,13 @@ public class CatalogValidator(
 
         entry.values.forEach { (locale, value) ->
             if (value is ResourceValue.Plural) checkPlural(key, locale, value, problems)
+            if (value.texts().any { "\\'" in it || "\\\"" in it }) {
+                problems += problem(
+                    WARNING, Codes.LITERAL_ESCAPE, key,
+                    "'$key' ($locale) contains a literal \\' or \\\" (usually an old escape). Catalog texts are plain text: write ' and \" " +
+                        "without backslash, the plugin escapes them for Android automatically. Compose Multiplatform shows the backslash in the UI.",
+                )
+            }
         }
         if (default != null) checkConsistency(key, catalog.defaultLocale, default, entry.values, problems)
     }
@@ -223,9 +231,10 @@ public class CatalogValidator(
 
     /**
      * The same resource name with different texts in different modules (e.g. `:auth/save` = "Speichern" and
-     * `:task/save` = "Sichern") builds fine but is usually unintended. Until it is resolved (merged, renamed or
-     * marked `resolution: separate`), the affected modules are not generated, so nothing changes silently.
-     * Entries with the same name and identical content are only reported as mergeable.
+     * `:task/save` = "Sichern") builds fine but is usually unintended, so it is reported as a warning until it is
+     * resolved (merged, renamed or marked `resolution: separate`). Generation is not blocked: every variant is its
+     * own entry, so the generated XML keeps exactly the current texts. Entries with the same name and identical
+     * content are reported as mergeable.
      */
     private fun checkNameClashes(catalog: Catalog, problems: MutableList<CatalogProblem>) {
         catalog.entries.values.groupBy { it.type to it.name }
@@ -245,10 +254,10 @@ public class CatalogValidator(
                     group.all { it.resolution == ClashResolution.SEPARATE } -> Unit
                     else -> group.forEach { entry ->
                         problems += problem(
-                            ERROR, Codes.NAME_CLASH, entry.id,
+                            WARNING, Codes.NAME_CLASH, entry.id,
                             "Resource '$name' has different values in ${ids.joinToString { "'$it'" }} (modules ${modules.joinToString()}). " +
-                                "Merge them, rename one, or mark them 'resolution: separate'. Until then these modules are not generated.",
-                            modules,
+                                "Merge them, rename one, or mark them 'resolution: separate'.",
+                            entry.modules,
                         )
                     }
                 }
@@ -287,4 +296,10 @@ public class CatalogValidator(
         message: String,
         modules: List<ModulePath>? = null,
     ) = CatalogProblem(fileNames.baseFileName, null, message, severity, id, code, modules.orEmpty())
+
+    private fun ResourceValue.texts(): List<String> = when (this) {
+        is ResourceValue.Text -> listOf(text)
+        is ResourceValue.Plural -> forms.values.toList()
+        is ResourceValue.StringArray -> items
+    }
 }

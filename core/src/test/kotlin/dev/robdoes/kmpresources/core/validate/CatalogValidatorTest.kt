@@ -114,7 +114,8 @@ class CatalogValidatorTest {
 
         val clash = validator.validate(catalog(authSave, taskSave))
         assertEquals(listOf(":auth/save", ":task/save"), clash.filter { it.code == Codes.NAME_CLASH }.mapNotNull { it.key }.sorted())
-        assertTrue(clash.all { it.code != Codes.NAME_CLASH || (it.severity == Severity.ERROR && it.modules == listOf(auth, task)) })
+        assertTrue(clash.all { it.code != Codes.NAME_CLASH || it.severity == Severity.WARNING }, "a clash never blocks generation")
+        assertEquals(listOf(listOf(auth), listOf(task)), clash.filter { it.code == Codes.NAME_CLASH }.sortedBy { it.key }.map { it.modules })
 
         val separate = validator.validate(
             catalog(
@@ -132,6 +133,13 @@ class CatalogValidatorTest {
     fun `entry problems are scoped to the entry modules`() {
         val problem = validator.validate(catalog(text("untranslated", en to "x"))).single()
         assertEquals(listOf(app), problem.modules)
+    }
+
+    @Test
+    fun `warns about literal backslash quotes`() {
+        val problems = validator.validate(catalog(text("dont", en to "Don\\'t", de to "Nicht")))
+        assertEquals(listOf(Codes.LITERAL_ESCAPE), problems.map { it.code })
+        assertEquals(emptyList(), validator.validate(catalog(text("ok", en to "Don't say \"no\"", de to "x"))))
     }
 
     @Test

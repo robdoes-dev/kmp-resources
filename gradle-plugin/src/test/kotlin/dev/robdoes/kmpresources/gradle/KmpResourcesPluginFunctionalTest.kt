@@ -131,16 +131,32 @@ class KmpResourcesPluginFunctionalTest {
     }
 
     @Test
-    fun `unresolved clash skips only the affected modules without failing the build`() {
+    fun `a name clash is only a warning and does not block generation`() {
         setUpProject()
         build("kmpResourcesImport", "--default-locale=en-US", "--apply")
-        file("kmp-resources.yml").writeText(file("kmp-resources.yml").readText().replace("\"Don't\"", "\"Do not\""))
+        file("kmp-resources.yml").writeText(file("kmp-resources.yml").readText().replace("\"Log in\"", "\"Sign in\""))
 
-        val result = build("kmpResourcesSync")
+        val sync = build("kmpResourcesSync")
+        assertFalse(sync.output.contains("was not generated"))
+        assertContains(file("auth/src/commonMain/composeResources/values/strings.xml").readText(), ">Sign in<")
+        assertContains(file("task/src/commonMain/composeResources/values-de-rDE/string.xml").readText(), ">Sichern<", message = "clash entries keep their text")
 
-        assertContains(result.output, ":auth was not generated because of unresolved catalog problems")
-        assertContains(result.output, ":task was not generated")
-        assertContains(file("app/src/main/res/values/strings.xml").readText(), "Do not")
+        val check = build("kmpResourcesCheck")
+        assertContains(check.output, "Resource 'save' has different values")
+        assertContains(check.output, "0 error(s)")
+    }
+
+    @Test
+    fun `kmpResourcesCheck reports all modules at once`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        listOf("auth/src/commonMain/composeResources/values/strings.xml", "app/src/main/res/values/strings.xml").forEach { path ->
+            file(path).writeText(file(path).readText().replace("</resources>", "<string name=\"extra\">x</string></resources>"))
+        }
+        val check = buildAndFail("kmpResourcesCheck")
+        assertContains(check.output, ":auth:")
+        assertContains(check.output, ":app:")
+        assertContains(check.output, "2 error(s)")
     }
 
     @Test

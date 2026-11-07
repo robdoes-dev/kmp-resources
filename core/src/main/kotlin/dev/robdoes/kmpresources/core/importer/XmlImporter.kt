@@ -60,6 +60,8 @@ public data class DuplicateValueGroup(val type: ResourceType, val defaultValue: 
  * @property clashes names with different definitions across modules (not blocking, resolved in the IDE).
  * @property duplicates merge suggestions (also stored as `duplicates:` in the catalog).
  * @property skipped files or elements that were not imported, with the reason.
+ * @property legacyEscapes texts from Compose Multiplatform files that contain `\'` or `\"`. Compose shows the
+ *   backslash in the UI, so these are almost always old escapes; they are imported unchanged and only reported.
  * @property blocking human-readable reasons why the import must not be applied as-is (data would be lost).
  */
 public data class ImportReport(
@@ -67,6 +69,7 @@ public data class ImportReport(
     val duplicates: List<DuplicateValueGroup>,
     val skipped: List<String>,
     val blocking: List<String>,
+    val legacyEscapes: List<String> = emptyList(),
 ) {
     /** Whether the import can be applied without losing or changing any resource. */
     val isSafeToApply: Boolean get() = blocking.isEmpty()
@@ -95,6 +98,7 @@ public object XmlImporter {
      */
     public fun import(sources: List<ImportSource>, defaultLocale: LocaleTag): ImportResult {
         val skipped = mutableListOf<String>()
+        val legacyEscapes = mutableListOf<String>()
         val blocking = mutableListOf<String>()
         // key → module → collected definition
         val definitions = sortedMapOf<String, MutableMap<ModulePath, Definition>>()
@@ -121,6 +125,9 @@ public object XmlImporter {
             parsedFiles += source to file.elements
 
             for (element in file.elements) {
+                if (source.platform == ResourcePlatform.COMPOSE && element.value.texts().any { "\\'" in it || "\\\"" in it }) {
+                    legacyEscapes += "${source.displayPath}: '${element.name}' contains \\' or \\\", which Compose shows literally"
+                }
                 if (element.hasMarkup) {
                     blocking += "${source.displayPath}: '${element.name}' contains markup (e.g. <b>, <xliff:g>), which the catalog cannot represent yet"
                 }
@@ -177,7 +184,7 @@ public object XmlImporter {
 
         return ImportResult(
             catalog,
-            ImportReport(clashes, duplicates, skipped, blocking.distinct()),
+            ImportReport(clashes, duplicates, skipped, blocking.distinct(), legacyEscapes),
         )
     }
 
@@ -239,5 +246,11 @@ public object XmlImporter {
         var translatable: Boolean = true
 
         fun signature(): Any = listOf(type, translatable, values.toSortedMap())
+    }
+
+    private fun ResourceValue.texts(): List<String> = when (this) {
+        is ResourceValue.Text -> listOf(text)
+        is ResourceValue.Plural -> forms.values.toList()
+        is ResourceValue.StringArray -> items
     }
 }
