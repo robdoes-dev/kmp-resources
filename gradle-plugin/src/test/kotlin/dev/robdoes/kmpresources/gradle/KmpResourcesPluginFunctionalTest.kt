@@ -1,0 +1,167 @@
+package dev.robdoes.kmpresources.gradle
+
+import org.gradle.testkit.runner.BuildResult
+import org.gradle.testkit.runner.GradleRunner
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * End-to-end tests of the settings plugin with Gradle TestKit. Modules use the on-disk platform detection, so no
+ * Android or Compose plugin has to be downloaded.
+ */
+class KmpResourcesPluginFunctionalTest {
+
+    @TempDir
+    lateinit var root: File
+
+    private fun file(path: String): File = File(root, path)
+
+    private fun write(path: String, content: String) = file(path).apply { parentFile.mkdirs(); writeText(content.trimIndent()) }
+
+    private fun runner(vararg args: String): GradleRunner = GradleRunner.create()
+        .withProjectDir(root)
+        .withPluginClasspath()
+        .withArguments(args.toList() + "--stacktrace")
+        .forwardOutput()
+
+    private fun build(vararg args: String): BuildResult = runner(*args).build()
+
+    private fun buildAndFail(vararg args: String): BuildResult = runner(*args).buildAndFail()
+
+    /** Three modules: :auth and :task share "save" (different texts in :task), :app is an Android module. */
+    private fun setUpProject() {
+        write(
+            "settings.gradle.kts",
+            """
+            plugins { id("dev.robdoes.kmp-resources") }
+            rootProject.name = "sample"
+            include(":auth", ":task", ":app")
+            """,
+        )
+        listOf("auth", "task", "app").forEach { write("$it/build.gradle.kts", "") }
+        write(
+            "auth/src/commonMain/composeResources/values/strings.xml",
+            """<resources><string name="save">Save</string><string name="login">Log in</string></resources>""",
+        )
+        write(
+            "auth/src/commonMain/composeResources/values-de-rDE/strings.xml",
+            """<resources><string name="save">Speichern</string><string name="login">Anmelden</string></resources>""",
+        )
+        write(
+            "task/src/commonMain/composeResources/values/string.xml",
+            """<resources><string name="save">Save</string><string name="title">Don't forget</string></resources>""",
+        )
+        write(
+            "task/src/commonMain/composeResources/values-de-rDE/string.xml",
+            """<resources><string name="save">Sichern</string><string name="title">Nicht vergessen</string></resources>""",
+        )
+        write("task/src/commonMain/composeResources/values/colors.xml", """<resources><color name="red">#f00</color></resources>""")
+        write(
+            "app/src/main/res/values/strings.xml",
+            """<resources><string name="app_name" translatable="false">Momentum</string><string name="dont">Don\'t</string></resources>""",
+        )
+    }
+
+    @Test
+    fun `import dry run changes nothing and reports clashes`() {
+        setUpProject()
+        val before = file("task/src/commonMain/composeResources/values/string.xml").readText()
+
+        val result = build("kmpResourcesImport", "--default-locale=en-US")
+
+        assertContains(result.output, "Name clashes")
+        assertContains(result.output, "':auth/save', ':task/save'".replace("'", ""))
+        assertContains(result.output, "Safe to apply")
+        assertFalse(file("kmp-resources.yml").exists())
+        assertEquals(before, file("task/src/commonMain/composeResources/values/string.xml").readText())
+        assertTrue(file("build/kmpResources/import-report.md").isFile)
+    }
+
+    @Test
+    fun `import apply takes over files, keeps names and leaves other resources alone`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+
+        val catalog = file("kmp-resources.yml").readText()
+        assertContains(catalog, "\":auth/save\":")
+        assertContains(catalog, "\":task/save\":")
+        assertContains(catalog, "\":app/app_name\":")
+
+        val taskStrings = file("task/src/commonMain/composeResources/values/string.xml").readText()
+        assertContains(taskStrings, "kmpres:hash=")
+        assertContains(taskStrings, "<string name=\"title\">Don't forget</string>") // Compose: no \' escaping
+        assertFalse(file("task/src/commonMain/composeResources/values/strings.xml").exists(), "no second strings file")
+        assertEquals("""<resources><color name="red">#f00</color></resources>""", file("task/src/commonMain/composeResources/values/colors.xml").readText())
+
+        val appStrings = file("app/src/main/res/values/strings.xml").readText()
+        assertContains(appStrings, "<string name=\"dont\">Don\\'t</string>") // Android keeps \' escaping
+        assertContains(appStrings, "translatable=\"false\"")
+        assertTrue(file("build/kmpResources/backup").walkTopDown().any { it.name == "string.xml" }, "originals are backed up")
+    }
+
+    @Test
+    fun `generation follows catalog edits and skips clashing or hand-edited modules`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+
+        // Resolve the clash (same German text in both modules), then change a value: only that text changes on disk.
+        file("kmp-resources.yml").writeText(
+            file("kmp-resources.yml").readText().replace("\"Sichern\"", "\"Speichern\"").replace("\"Log in\"", "\"Sign in\""),
+        )
+        val generated = build("kmpResourcesSync")
+        assertContains(generated.output, "wrote :auth/src/commonMain/composeResources/values/strings.xml")
+        assertContains(file("auth/src/commonMain/composeResources/values/strings.xml").readText(), ">Sign in<")
+
+        val second = build("kmpResourcesSync")
+        assertFalse(second.output.contains("KMP Resources: wrote"), "nothing is rewritten when nothing changed")
+
+        // A manual edit is protected and reported by the check.
+        val authStrings = file("auth/src/commonMain/composeResources/values/strings.xml")
+        authStrings.writeText(authStrings.readText().replace(">Sign in<", ">Login<"))
+        val skipped = build("kmpResourcesSync", "-Pmod=:auth")
+        assertContains(skipped.output, "was edited by hand")
+        assertContains(authStrings.readText(), ">Login<")
+        val check = buildAndFail("kmpResourcesCheck")
+        assertContains(check.output, "was edited by hand")
+    }
+
+    @Test
+    fun `unresolved clash skips only the affected modules without failing the build`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        file("kmp-resources.yml").writeText(file("kmp-resources.yml").readText().replace("\"Don't\"", "\"Do not\""))
+
+        val result = build("kmpResourcesSync")
+
+        assertContains(result.output, ":auth was not generated because of unresolved catalog problems")
+        assertContains(result.output, ":task was not generated")
+        assertContains(file("app/src/main/res/values/strings.xml").readText(), "Do not")
+    }
+
+    @Test
+    fun `is compatible with the configuration cache`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        build("kmpResourcesSync", "--configuration-cache")
+        val second = build("kmpResourcesSync", "--configuration-cache")
+        assertContains(second.output, "Reusing configuration cache")
+    }
+
+    @Test
+    fun `split and merge keep the catalog content`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        val inline = file("kmp-resources.yml").readText()
+
+        build("kmpResourcesSplit")
+        assertTrue(file("kmp-resources.de-DE.yml").isFile)
+        build("kmpResourcesMerge")
+        assertFalse(file("kmp-resources.de-DE.yml").exists())
+        assertEquals(inline, file("kmp-resources.yml").readText())
+    }
+}

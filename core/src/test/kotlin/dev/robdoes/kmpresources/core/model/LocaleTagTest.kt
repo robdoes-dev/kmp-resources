@@ -33,5 +33,8 @@ class ModulePathTest {
         assertNull(ModulePath.parseOrNull(":feature::timer"))
         assertNull(ModulePath.parseOrNull(":feature/timer"))
         assertNull(ModulePath.parseOrNull(""))
+        assertEquals(":", ModulePath.parse(":").value)
+        assertEquals(true, dev.robdoes.kmpresources.core.model.EntryIds.isValid(":/app_name"))
+        assertEquals(ModulePath.parse(":"), dev.robdoes.kmpresources.core.model.EntryIds.moduleOf(":/app_name"))
     }
 }

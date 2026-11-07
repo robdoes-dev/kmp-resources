@@ -1,7 +1,8 @@
 package dev.robdoes.kmpresources.core.model
 
 /**
- * A Gradle project path such as `:feature:timer:presentation`.
+ * A Gradle project path such as `:feature:timer:presentation`, or `:` for the root project
+ * (single-module apps keep their resources there).
  *
  * @property value the path including the leading colon.
  */
@@ -13,6 +14,9 @@ public value class ModulePath private constructor(public val value: String) : Co
     override fun toString(): String = value
 
     public companion object {
+        /** Path of the root project. */
+        public const val ROOT: String = ":"
+
         private val PATTERN = Regex("""^(:[A-Za-z0-9_][A-Za-z0-9_.\-]*)+$""")
 
         /**
@@ -26,6 +30,7 @@ public value class ModulePath private constructor(public val value: String) : Co
         /** Like [parse] but returns `null` for invalid input. */
         public fun parseOrNull(raw: String): ModulePath? {
             val trimmed = raw.trim()
+            if (trimmed == ROOT) return ModulePath(ROOT)
             val candidate = if (trimmed.startsWith(":")) trimmed else ":$trimmed"
             return if (PATTERN.matches(candidate)) ModulePath(candidate) else null
         }

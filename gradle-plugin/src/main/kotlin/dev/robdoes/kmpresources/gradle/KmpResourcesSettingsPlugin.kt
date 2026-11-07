@@ -1,0 +1,148 @@
+package dev.robdoes.kmpresources.gradle
+
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
+import dev.robdoes.kmpresources.core.yaml.CatalogLayout
+import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
+import dev.robdoes.kmpresources.gradle.tasks.ChangeCatalogLayoutTask
+import dev.robdoes.kmpresources.gradle.tasks.CheckKmpResourcesTask
+import dev.robdoes.kmpresources.gradle.tasks.GenerateKmpResourcesTask
+import dev.robdoes.kmpresources.gradle.tasks.ImportKmpResourcesTask
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+import org.gradle.api.initialization.ProjectDescriptor
+import org.gradle.api.initialization.Settings
+
+/**
+ * Settings plugin `dev.robdoes.kmp-resources`.
+ *
+ * Every project gets the lightweight tasks `generateKmpResources`, `syncKmpResources` and `checkKmpResources`
+ * (no-ops for modules the catalog does not reference). The root project additionally gets `kmpResourcesSync`,
+ * `kmpResourcesCheck`, `kmpResourcesImport`, `kmpResourcesSplit` and `kmpResourcesMerge`.
+ *
+ * The plugin only configures each project from within that project (`gradle.lifecycle.beforeProject`), so it is
+ * compatible with the configuration cache and Isolated Projects. Requires Gradle 8.8+.
+ */
+public class KmpResourcesSettingsPlugin : Plugin<Settings> {
+
+    override fun apply(settings: Settings) {
+        val extension = settings.extensions.create("kmpResources", KmpResourcesExtension::class.java).apply {
+            catalogFile.convention(settings.layout.settingsDirectory.file(DEFAULT_CATALOG))
+            defaultFileName.convention("strings.xml")
+            generateOnBuild.convention(true)
+        }
+
+        // Project paths and directories are known from the settings; used by root tasks without touching other projects.
+        val projectDirs = linkedMapOf<String, String>()
+        settings.gradle.settingsEvaluated {
+            collect(settings.rootProject, projectDirs)
+        }
+
+        settings.gradle.lifecycle.beforeProject { project ->
+            configureModule(project, extension)
+            if (project.path == ":") configureRoot(project, extension, projectDirs)
+        }
+    }
+
+    private fun collect(descriptor: ProjectDescriptor, into: MutableMap<String, String>) {
+        into[descriptor.path] = descriptor.projectDir.absolutePath
+        descriptor.children.sortedBy { it.path }.forEach { collect(it, into) }
+    }
+
+    private fun configureModule(project: Project, extension: KmpResourcesExtension) {
+        val platform = project.objects.property(ResourcePlatform::class.java)
+        PlatformDetection.ANDROID_PLUGINS.forEach { id ->
+            project.pluginManager.withPlugin(id) { if (!platform.isPresent) platform.set(ResourcePlatform.ANDROID) }
+        }
+        project.pluginManager.withPlugin(PlatformDetection.COMPOSE_PLUGIN) { platform.set(ResourcePlatform.COMPOSE) }
+        platform.finalizeValueOnRead()
+
+        val generate = project.tasks.register(GENERATE_TASK, GenerateKmpResourcesTask::class.java) { task ->
+            task.group = GROUP
+            task.description = "Generates this module's string resources from the KMP Resources catalog."
+            task.catalogFile.set(extension.catalogFile)
+            task.modulePath.set(project.path)
+            task.moduleDir.set(project.layout.projectDirectory)
+            task.platform.set(platform)
+            task.defaultFileName.set(extension.defaultFileName)
+            task.overwriteModified.set(project.providers.gradleProperty("kmpResources.overwriteModified").map(String::toBoolean).orElse(false))
+            task.backupRoot.set(project.layout.buildDirectory.dir("kmpResources/backup"))
+        }
+
+        project.tasks.register(SYNC_TASK) { task ->
+            task.group = GROUP
+            task.description = "Regenerates this module's string resources and the Compose resource accessors (Res.string.*)."
+            task.dependsOn(generate)
+            task.dependsOn(project.tasks.matching { it.name.startsWith("generateResourceAccessorsFor") || it.name == "generateComposeResClass" })
+        }
+
+        val check = project.tasks.register(CHECK_TASK, CheckKmpResourcesTask::class.java) { task ->
+            task.group = GROUP
+            task.description = "Fails if this module's string resources do not match the KMP Resources catalog."
+            task.catalogFile.set(extension.catalogFile)
+            task.modulePath.set(project.path)
+            task.moduleDir.set(project.layout.projectDirectory)
+            task.platform.set(platform)
+        }
+        project.tasks.matching { it.name == "check" }.configureEach { it.dependsOn(check) }
+
+        // Generate before the resource processing of Compose Multiplatform and Android.
+        project.tasks.matching { task ->
+            task.name.startsWith("prepareComposeResourcesTaskFor") ||
+                task.name.startsWith("convertXmlValueResourcesFor") ||
+                task.name == "preBuild"
+        }.configureEach { task ->
+            if (extension.generateOnBuild.get()) task.dependsOn(generate)
+        }
+    }
+
+    private fun configureRoot(project: Project, extension: KmpResourcesExtension, projectDirs: Map<String, String>) {
+        val requestedModules: List<String> = project.providers.gradleProperty("mod").orNull
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?.map { if (it.startsWith(":")) it else ":$it" }
+            ?: projectDirs.keys.toList()
+
+        project.tasks.register("kmpResourcesSync") { task ->
+            task.group = GROUP
+            task.description = "Regenerates string resources and accessors. Usage: ./gradlew kmpResourcesSync [-Pmod=:feature:a,:feature:b]"
+            task.dependsOn(requestedModules.map { path -> if (path == ":") ":$SYNC_TASK" else "$path:$SYNC_TASK" })
+        }
+        project.tasks.register("kmpResourcesCheck") { task ->
+            task.group = GROUP
+            task.description = "Checks all modules against the KMP Resources catalog."
+            task.dependsOn(projectDirs.keys.map { path -> if (path == ":") ":$CHECK_TASK" else "$path:$CHECK_TASK" })
+        }
+        project.tasks.register("kmpResourcesImport", ImportKmpResourcesTask::class.java) { task ->
+            task.group = GROUP
+            task.description = "Imports existing strings.xml files into the catalog (dry run unless --apply is given)."
+            task.catalogFile.set(extension.catalogFile)
+            task.modules.set(project.provider { projectDirs })
+            task.applyImport.convention(false)
+            task.overwriteCatalog.convention(false)
+            task.workDir.set(project.layout.buildDirectory.dir("kmpResources"))
+        }
+        registerLayoutTask(project, extension, "kmpResourcesSplit", CatalogLayout.SPLIT, "Splits the catalog into one file per locale.")
+        registerLayoutTask(project, extension, "kmpResourcesMerge", CatalogLayout.INLINE, "Merges all locale files back into the base catalog file.")
+    }
+
+    private fun registerLayoutTask(project: Project, extension: KmpResourcesExtension, name: String, layout: CatalogLayout, description: String) {
+        project.tasks.register(name, ChangeCatalogLayoutTask::class.java) { task ->
+            task.group = GROUP
+            task.description = description
+            task.catalogFile.set(extension.catalogFile)
+            task.layout.set(layout)
+        }
+    }
+
+    public companion object {
+        /** Task group shown in `./gradlew tasks`. */
+        public const val GROUP: String = "kmp resources"
+
+        /** Default catalog file name in the settings directory. */
+        public const val DEFAULT_CATALOG: String = "kmp-resources.yml"
+
+        public const val GENERATE_TASK: String = "generateKmpResources"
+        public const val SYNC_TASK: String = "syncKmpResources"
+        public const val CHECK_TASK: String = "checkKmpResources"
+    }
+}
+

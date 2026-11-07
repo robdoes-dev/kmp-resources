@@ -49,6 +49,8 @@ public data class CatalogFileNames(val baseName: String = DEFAULT_BASE_NAME) {
     public fun localeOf(fileName: String): LocaleTag? {
         val prefix = "$baseName."
         val suffix = ".$EXTENSION"
+        // The base file itself ("kmp-resources.yml") must not be read as locale "yml".
+        if (fileName.length <= prefix.length + suffix.length - 1) return null
         if (!fileName.startsWith(prefix) || !fileName.endsWith(suffix)) return null
         val middle = fileName.removePrefix(prefix).removeSuffix(suffix)
         if (middle.isEmpty()) return null
