@@ -21,22 +21,31 @@ class CatalogWriterTest {
         locales = listOf(en, de),
         entries = sortedMapOf(
             "weekdays" to CatalogEntry(
-                key = "weekdays",
+                id = "weekdays",
                 type = ResourceType.ARRAY,
                 modules = listOf(ModulePath.parse(":androidApp")),
                 values = mapOf(en to ResourceValue.StringArray(listOf("Mon", "Tue"))),
                 translatable = false,
             ),
             "generic_button_save" to CatalogEntry(
-                key = "generic_button_save",
+                id = "generic_button_save",
                 type = ResourceType.STRING,
                 modules = listOf(ModulePath.parse(":feature:b"), ModulePath.parse(":feature:a")),
                 values = mapOf(de to ResourceValue.Text("Speichern"), en to ResourceValue.Text("Save \"now\"\n")),
                 context = "Save buttons",
                 xmlComment = true,
             ),
+            ":feature:a/title" to CatalogEntry(
+                id = ":feature:a/title",
+                type = ResourceType.STRING,
+                modules = listOf(ModulePath.parse(":feature:a")),
+                values = mapOf(en to ResourceValue.Text("Title")),
+                name = "screen_title",
+                duplicates = listOf("generic_button_save"),
+                resolution = dev.robdoes.kmpresources.core.model.ClashResolution.SEPARATE,
+            ),
             "days" to CatalogEntry(
-                key = "days",
+                id = "days",
                 type = ResourceType.PLURAL,
                 modules = emptyList(),
                 values = mapOf(
@@ -60,6 +69,16 @@ class CatalogWriterTest {
               - en-US
               - de-DE
             strings:
+              ":feature:a/title":
+                type: string
+                name: "screen_title"
+                resolution: separate
+                duplicates:
+                  - "generic_button_save"
+                modules:
+                  - ":feature:a"
+                values:
+                  en-US: "Title"
               days:
                 type: plural
                 modules: []

@@ -2,6 +2,7 @@ package dev.robdoes.kmpresources.core.validate
 
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.ClashResolution
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.PluralCategory
@@ -54,7 +55,9 @@ public class CatalogValidator(
         public const val ARRAY_SIZE_MISMATCH: String = "array-size-mismatch"
         public const val NO_MODULES: String = "no-modules"
         public const val UNKNOWN_MODULE: String = "unknown-module"
-        public const val KEY_COLLISION: String = "accessor-collision"
+        public const val NAME_CONFLICT_IN_MODULE: String = "name-conflict-in-module"
+        public const val NAME_CLASH: String = "name-clash"
+        public const val MERGEABLE: String = "mergeable-entries"
         public const val UNSUPPORTED_LOCALE: String = "unsupported-locale"
         public const val NON_TRANSLATABLE_TRANSLATED: String = "non-translatable-has-translations"
         public const val SPLIT_RECOMMENDED: String = "split-recommended"
@@ -65,10 +68,18 @@ public class CatalogValidator(
     public fun validate(catalog: Catalog, context: ValidationContext = ValidationContext()): List<CatalogProblem> {
         val problems = mutableListOf<CatalogProblem>()
         catalog.entries.values.forEach { entry -> checkEntry(entry, catalog, context, problems) }
-        checkAccessorCollisions(catalog, problems)
+        checkNamesWithinModules(catalog, problems)
+        checkNameClashes(catalog, problems)
         checkLocalesPerPlatform(catalog, context, problems)
         checkSplit(catalog, context, problems)
-        return problems
+        // Entry-level problems without an explicit scope affect the modules of that entry.
+        return problems.map { problem ->
+            if (problem.modules.isEmpty() && problem.key != null) {
+                problem.copy(modules = catalog.entries[problem.key]?.modules.orEmpty())
+            } else {
+                problem
+            }
+        }
     }
 
     /**
@@ -99,7 +110,7 @@ public class CatalogValidator(
     // ---------------------------------------------------------------------------------------------------------
 
     private fun checkEntry(entry: CatalogEntry, catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
-        val key = entry.key
+        val key = entry.id
         val default = entry.values[catalog.defaultLocale]
         if (default == null) {
             problems += problem(ERROR, Codes.MISSING_DEFAULT, key, "'$key' has no value for the default locale '${catalog.defaultLocale}' and cannot be generated")
@@ -189,19 +200,59 @@ public class CatalogValidator(
     }
 
     /**
-     * Android and Compose generate accessors from keys; `a.b` and `a_b` end up as the same identifier and would
-     * clash in a module that contains both.
+     * Two entries that end up as the same resource in one module (same name, or names that only differ by `.` vs
+     * `_` and therefore produce the same accessor) would break the build of that module.
      */
-    private fun checkAccessorCollisions(catalog: Catalog, problems: MutableList<CatalogProblem>) {
+    private fun checkNamesWithinModules(catalog: Catalog, problems: MutableList<CatalogProblem>) {
         catalog.modules.forEach { module ->
             catalog.entries.values.filter { module in it.modules }
-                .groupBy { it.type to it.key.replace('.', '_') }
+                .groupBy { it.type to it.name.replace('.', '_') }
                 .filterValues { it.size > 1 }
-                .forEach { (_, clashing) ->
-                    val keys = clashing.map { it.key }.sorted()
-                    problems += problem(ERROR, Codes.KEY_COLLISION, keys.first(), "Keys ${keys.joinToString { "'$it'" }} produce the same accessor in module '$module'")
+                .forEach { (_, conflicting) ->
+                    val ids = conflicting.map { it.id }.sorted()
+                    ids.forEach { id ->
+                        problems += problem(
+                            ERROR, Codes.NAME_CONFLICT_IN_MODULE, id,
+                            "${ids.joinToString { "'$it'" }} generate the same resource '${conflicting.first().name}' in module '$module'; merge or rename them",
+                            listOf(module),
+                        )
+                    }
                 }
         }
+    }
+
+    /**
+     * The same resource name with different texts in different modules (e.g. `:auth/save` = "Speichern" and
+     * `:task/save` = "Sichern") builds fine but is usually unintended. Until it is resolved (merged, renamed or
+     * marked `resolution: separate`), the affected modules are not generated, so nothing changes silently.
+     * Entries with the same name and identical content are only reported as mergeable.
+     */
+    private fun checkNameClashes(catalog: Catalog, problems: MutableList<CatalogProblem>) {
+        catalog.entries.values.groupBy { it.type to it.name }
+            .filterValues { group -> group.size > 1 }
+            .forEach { (typeAndName, group) ->
+                val name = typeAndName.second
+                val ids = group.map { it.id }.sorted()
+                val modules = group.flatMap { it.modules }.distinct().sorted()
+                val identical = group.map { it.values to it.translatable }.distinct().size == 1
+                when {
+                    identical -> ids.forEach { id ->
+                        problems += problem(
+                            WARNING, Codes.MERGEABLE, id,
+                            "${ids.joinToString { "'$it'" }} have the same name '$name' and identical values; they can be merged into one shared entry",
+                        )
+                    }
+                    group.all { it.resolution == ClashResolution.SEPARATE } -> Unit
+                    else -> group.forEach { entry ->
+                        problems += problem(
+                            ERROR, Codes.NAME_CLASH, entry.id,
+                            "Resource '$name' has different values in ${ids.joinToString { "'$it'" }} (modules ${modules.joinToString()}). " +
+                                "Merge them, rename one, or mark them 'resolution: separate'. Until then these modules are not generated.",
+                            modules,
+                        )
+                    }
+                }
+            }
     }
 
     private fun checkLocalesPerPlatform(catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
@@ -229,6 +280,11 @@ public class CatalogValidator(
         }
     }
 
-    private fun problem(severity: CatalogProblem.Severity, code: String, key: String, message: String) =
-        CatalogProblem(fileNames.baseFileName, null, message, severity, key, code)
+    private fun problem(
+        severity: CatalogProblem.Severity,
+        code: String,
+        id: String,
+        message: String,
+        modules: List<ModulePath>? = null,
+    ) = CatalogProblem(fileNames.baseFileName, null, message, severity, id, code, modules.orEmpty())
 }

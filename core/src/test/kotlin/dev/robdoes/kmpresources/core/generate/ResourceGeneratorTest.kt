@@ -32,7 +32,7 @@ class ResourceGeneratorTest {
             entry("timer_title", listOf(timer), en to "Timer"),
             entry("brand", listOf(timer), en to "Momentum", de to "Momentum", translatable = false),
             entry("orphan", listOf(timer), de to "Nur Deutsch"),
-        ).associateBy { it.key },
+        ).associateBy { it.id },
     )
 
     @Test

@@ -2,6 +2,7 @@ package dev.robdoes.kmpresources.core.yaml
 
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ResourceValue
 
@@ -51,18 +52,24 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
             return@buildString
         }
         appendLine("strings:")
-        catalog.entries.values.sortedBy { it.key }.forEach { entry ->
+        catalog.entries.values.sortedBy { it.id }.forEach { entry ->
             appendEntry(entry, catalog, layout)
         }
     }
 
     private fun StringBuilder.appendEntry(entry: CatalogEntry, catalog: Catalog, layout: CatalogLayout) {
-        appendLine("  ${entry.key}:")
+        appendLine("  ${yamlKey(entry.id)}:")
         appendLine("    type: ${entry.type.yamlName}")
+        if (entry.name != EntryIds.defaultName(entry.id)) appendLine("    name: ${quote(entry.name)}")
         entry.context?.let { appendLine("    context: ${quote(it)}") }
         if (!entry.translatable) appendLine("    translatable: false")
         entry.sourceSet?.let { appendLine("    sourceSet: ${quote(it)}") }
         if (entry.xmlComment) appendLine("    xmlComment: true")
+        entry.resolution?.let { appendLine("    resolution: ${it.yamlName}") }
+        if (entry.duplicates.isNotEmpty()) {
+            appendLine("    duplicates:")
+            entry.duplicates.sorted().distinct().forEach { appendLine("      - ${quote(it)}") }
+        }
         if (entry.modules.isEmpty()) {
             appendLine("    modules: []")
         } else {
@@ -83,13 +90,13 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
 
     private fun writeLocaleFile(catalog: Catalog, locale: LocaleTag): String = buildString {
         appendLine(localeHeader(locale))
-        val entries = catalog.entries.values.filter { locale in it.values }.sortedBy { it.key }
+        val entries = catalog.entries.values.filter { locale in it.values }.sortedBy { it.id }
         if (entries.isEmpty()) {
             appendLine("strings: {}")
             return@buildString
         }
         appendLine("strings:")
-        entries.forEach { entry -> appendValue("  ", entry.key, entry.values.getValue(locale)) }
+        entries.forEach { entry -> appendValue("  ", yamlKey(entry.id), entry.values.getValue(locale)) }
     }
 
     /** Appends `name: value` for any [ResourceValue] shape at the given [indent]. */
@@ -116,6 +123,9 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
     /** Locales of [entry] in catalog order; values for undeclared locales cannot exist after parsing. */
     private fun orderedLocales(entry: CatalogEntry, catalog: Catalog): List<LocaleTag> =
         catalog.locales.filter { it in entry.values } + entry.values.keys.filter { it !in catalog.locales }.sorted()
+
+    /** Plain resource names are written as-is; module-qualified ids contain `:` and `/` and are quoted. */
+    private fun yamlKey(id: String): String = if (EntryIds.isValidName(id)) id else quote(id)
 
     private fun localeHeader(locale: LocaleTag): String =
         "# KMP Resources – translations for '$locale'. Edit via the KMP Resources IDE plugin; keys are defined in ${fileNames.baseFileName}."

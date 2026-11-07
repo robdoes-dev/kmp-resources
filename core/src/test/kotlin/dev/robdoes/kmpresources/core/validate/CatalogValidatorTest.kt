@@ -26,7 +26,7 @@ class CatalogValidatorTest {
         CatalogEntry(key, ResourceType.STRING, modules, values.associate { it.first to ResourceValue.Text(it.second) }, translatable = translatable)
 
     private fun catalog(vararg entries: CatalogEntry, locales: List<LocaleTag> = listOf(en, de)) =
-        Catalog(en, locales, entries.associateBy { it.key }.toSortedMap())
+        Catalog(en, locales, entries.associateBy { it.id }.toSortedMap())
 
     private fun codes(catalog: Catalog, context: ValidationContext = ValidationContext()) =
         validator.validate(catalog, context).map { it.key to it.code }.toSet()
@@ -99,9 +99,39 @@ class CatalogValidatorTest {
             ),
             ValidationContext(modulePlatforms = mapOf(app to ResourcePlatform.COMPOSE)),
         )
-        assertTrue("a.b" to Codes.KEY_COLLISION in result, result.toString())
+        assertTrue("a.b" to Codes.NAME_CONFLICT_IN_MODULE in result, result.toString())
+        assertTrue("a_b" to Codes.NAME_CONFLICT_IN_MODULE in result)
         assertTrue("other" to Codes.UNKNOWN_MODULE in result)
         assertTrue(null to Codes.UNSUPPORTED_LOCALE in result)
+    }
+
+    @Test
+    fun `same name with different values in different modules is a clash scoped to those modules`() {
+        val auth = ModulePath.parse(":auth")
+        val task = ModulePath.parse(":task")
+        val authSave = CatalogEntry(":auth/save", ResourceType.STRING, listOf(auth), mapOf(en to ResourceValue.Text("Save"), de to ResourceValue.Text("Speichern")))
+        val taskSave = CatalogEntry(":task/save", ResourceType.STRING, listOf(task), mapOf(en to ResourceValue.Text("Save"), de to ResourceValue.Text("Sichern")))
+
+        val clash = validator.validate(catalog(authSave, taskSave))
+        assertEquals(listOf(":auth/save", ":task/save"), clash.filter { it.code == Codes.NAME_CLASH }.mapNotNull { it.key }.sorted())
+        assertTrue(clash.all { it.code != Codes.NAME_CLASH || (it.severity == Severity.ERROR && it.modules == listOf(auth, task)) })
+
+        val separate = validator.validate(
+            catalog(
+                authSave.copy(resolution = dev.robdoes.kmpresources.core.model.ClashResolution.SEPARATE),
+                taskSave.copy(resolution = dev.robdoes.kmpresources.core.model.ClashResolution.SEPARATE),
+            ),
+        )
+        assertEquals(emptyList(), separate)
+
+        val identical = validator.validate(catalog(authSave, taskSave.copy(values = authSave.values)))
+        assertEquals(setOf(Codes.MERGEABLE), identical.map { it.code }.toSet())
+    }
+
+    @Test
+    fun `entry problems are scoped to the entry modules`() {
+        val problem = validator.validate(catalog(text("untranslated", en to "x"))).single()
+        assertEquals(listOf(app), problem.modules)
     }
 
     @Test

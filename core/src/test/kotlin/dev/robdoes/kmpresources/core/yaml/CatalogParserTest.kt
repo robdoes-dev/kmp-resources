@@ -77,6 +77,40 @@ class CatalogParserTest {
     }
 
     @Test
+    fun `parses module-qualified ids, names, duplicates and resolution`() {
+        val catalog = success(
+            parser.parse(
+                base(
+                    """
+                    schemaVersion: 1
+                    defaultLocale: en-US
+                    strings:
+                      ":feature:auth/save":
+                        modules: [":feature:auth"]
+                        resolution: separate
+                        duplicates: ["generic_save"]
+                        values: { en-US: "Save" }
+                      ":feature:task/save_alt":
+                        name: save
+                        modules: [":feature:task"]
+                        values: { en-US: "Store" }
+                      generic_save: { values: { en-US: "Save" } }
+                    """,
+                ),
+            ),
+        ).catalog
+        val auth = catalog.entries.getValue(":feature:auth/save")
+        assertEquals("save", auth.name)
+        assertEquals(dev.robdoes.kmpresources.core.model.ClashResolution.SEPARATE, auth.resolution)
+        assertEquals(listOf("generic_save"), auth.duplicates)
+        assertEquals("save", catalog.entries.getValue(":feature:task/save_alt").name)
+        assertEquals("generic_save", catalog.entries.getValue("generic_save").name)
+
+        val invalid = failure(parser.parse(base("schemaVersion: 1\ndefaultLocale: en-US\nstrings:\n  \":a::b/x\": {}\n  ok: { name: \"1bad\" }\n"))).problems
+        assertEquals(listOf(4, 5), invalid.map { it.line })
+    }
+
+    @Test
     fun `keeps YAML-looking texts verbatim`() {
         val catalog = success(
             parser.parse(
@@ -157,7 +191,7 @@ class CatalogParserTest {
         ).problems
         val byLine = problems.associate { it.line to it.message }
         assertEquals(setOf(5, 6, 7, 8, 9, 10, 11), byLine.keys, problems.joinToString("\n"))
-        assertTrue(byLine.getValue(5).contains("Invalid resource key 'bad-key'"))
+        assertTrue(byLine.getValue(5).contains("Invalid id 'bad-key'"))
         assertTrue(byLine.getValue(11).contains("Duplicate key 'ok'"))
         assertTrue(problems.all { it.fileName == "kmp-resources.yml" })
     }

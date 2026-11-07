@@ -8,6 +8,8 @@ package dev.robdoes.kmpresources.core.yaml
  * @property message human-readable description in English.
  * @property severity whether the problem prevents generation.
  * @property key the affected resource key, if any.
+ * @property modules modules whose generation is affected; Gradle skips modules that have errors listed here.
+ *   Empty for problems that concern the catalog as a whole (any error then stops generation).
  * @property code stable identifier of the check (e.g. `missing-translation`) for filtering and IDE quick fixes;
  *   `null` for syntax problems.
  */
@@ -18,6 +20,7 @@ public data class CatalogProblem(
     val severity: Severity = Severity.ERROR,
     val key: String? = null,
     val code: String? = null,
+    val modules: List<dev.robdoes.kmpresources.core.model.ModulePath> = emptyList(),
 ) {
     /** Problem severity. */
     public enum class Severity { ERROR, WARNING }

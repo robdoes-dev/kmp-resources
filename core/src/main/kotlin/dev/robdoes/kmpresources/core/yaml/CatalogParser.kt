@@ -2,6 +2,8 @@ package dev.robdoes.kmpresources.core.yaml
 
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.ClashResolution
+import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.PluralCategory
@@ -33,7 +35,7 @@ import org.snakeyaml.engine.v2.nodes.Tag
  * defaultLocale: en-US
  * locales: [en-US, de-DE]
  * strings:
- *   generic_button_save:
+ *   generic_button_save:         # shared id (= resource name), or ":module/name" for module-specific entries
  *     type: string              # string (default) | plural | array
  *     context: "Label of save buttons"
  *     modules: [":feature:timer:setup"]
@@ -70,16 +72,19 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
 
         if (problems.any { it.severity == CatalogProblem.Severity.ERROR }) return CatalogParseResult.Failure(problems)
 
-        val entries = header.entries.mapValues { (key, draft) ->
+        val entries = header.entries.mapValues { (id, draft) ->
             CatalogEntry(
-                key = key,
+                id = id,
                 type = draft.type,
                 modules = draft.modules,
-                values = orderValues(values.getValue(key), header.locales),
+                values = orderValues(values.getValue(id), header.locales),
+                name = draft.name ?: EntryIds.defaultName(id),
                 context = draft.context,
                 translatable = draft.translatable,
                 sourceSet = draft.sourceSet,
                 xmlComment = draft.xmlComment,
+                duplicates = draft.duplicates,
+                resolution = draft.resolution,
             )
         }.toSortedMap()
 
@@ -108,10 +113,13 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
         val type: ResourceType,
         val modules: List<ModulePath>,
         val values: Map<LocaleTag, ResourceValue>,
+        val name: String?,
         val context: String?,
         val translatable: Boolean,
         val sourceSet: String?,
         val xmlComment: Boolean,
+        val duplicates: List<String>,
+        val resolution: ClashResolution?,
     )
 
     private fun parseBase(source: CatalogSource, problems: MutableList<CatalogProblem>): Header? {
@@ -150,9 +158,9 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
         if (stringsNode != null && !stringsNode.isNull()) {
             val stringsMap = ctx.mapping(stringsNode, "strings") ?: return null
             for ((keyNode, valueNode) in ctx.uniqueTuples(stringsMap, "strings")) {
-                val key = ctx.scalar(keyNode, "resource key") ?: continue
-                if (!KEY_PATTERN.matches(key)) {
-                    ctx.error(keyNode, "Invalid resource key '$key': use letters, digits, '_' or '.', starting with a letter or '_'", key)
+                val key = ctx.scalar(keyNode, "resource id") ?: continue
+                if (!EntryIds.isValid(key)) {
+                    ctx.error(keyNode, "Invalid id '$key': use a resource name (letters, digits, '_' or '.', starting with a letter or '_') or ':module/name'", key)
                     continue
                 }
                 parseEntry(key, valueNode, locales.toSet(), ctx)?.let { entries[key] = it }
@@ -203,10 +211,30 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
             }
         }
 
+        val name = fields["name"]?.takeUnless { it.isNull() }?.let { nameNode ->
+            ctx.scalar(nameNode, "name")?.also {
+                if (!EntryIds.isValidName(it)) ctx.error(nameNode, "Invalid resource name '$it': use letters, digits, '_' or '.', starting with a letter or '_'", key)
+            }
+        }
+        val duplicates = fields["duplicates"]?.takeUnless { it.isNull() }?.let { node ->
+            ctx.sequence(node, "duplicates", key)?.mapNotNull { ctx.scalar(it, "duplicate id") }
+        }.orEmpty()
+        val resolution = fields["resolution"]?.takeUnless { it.isNull() }?.let { node ->
+            ctx.scalar(node, "resolution")?.let { raw ->
+                ClashResolution.fromYamlName(raw) ?: run {
+                    ctx.error(node, "Unknown resolution '$raw' (expected ${ClashResolution.entries.joinToString { it.yamlName }})", key)
+                    null
+                }
+            }
+        }
+
         return EntryDraft(
             type = type,
             modules = modules.distinct().sorted(),
             values = values,
+            name = name,
+            duplicates = duplicates.distinct().sorted(),
+            resolution = resolution,
             context = fields["context"]?.takeUnless { it.isNull() }?.let { ctx.scalar(it, "context") },
             translatable = fields["translatable"]?.let { ctx.boolean(it, "translatable", key) } ?: true,
             sourceSet = fields["sourceSet"]?.takeUnless { it.isNull() }?.let { ctx.scalar(it, "sourceSet") },
@@ -384,9 +412,10 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
     }
 
     private companion object {
-        val KEY_PATTERN = Regex("""^[A-Za-z_][A-Za-z0-9_.]*$""")
         val ROOT_FIELDS = setOf("schemaVersion", "defaultLocale", "locales", "strings")
-        val ENTRY_FIELDS = setOf("type", "context", "modules", "translatable", "sourceSet", "xmlComment", "values")
+        val ENTRY_FIELDS = setOf(
+            "type", "name", "context", "modules", "translatable", "sourceSet", "xmlComment", "duplicates", "resolution", "values",
+        )
         val LOCALE_FILE_FIELDS = setOf("strings")
 
         fun Node.line(): Int? = startMark.map { it.line + 1 }.orElse(null)

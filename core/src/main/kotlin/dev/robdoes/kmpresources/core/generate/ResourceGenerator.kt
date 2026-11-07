@@ -60,7 +60,9 @@ public data class ModuleGenerationPlan(
  * - the default locale goes to `values/`, other locales to their qualifier folder,
  * - untranslated values are skipped, so the app falls back to the default locale at runtime,
  * - entries with `translatable: false` are only generated for the default locale,
- * - entries without a default-locale value are skipped entirely (reported by the validator).
+ * - entries without a default-locale value are skipped entirely (reported by the validator),
+ * - the XML element uses [CatalogEntry.name]; two entries with the same name in one module are a validator error
+ *   and must be resolved before generating.
  *
  * Stateless and thread-safe.
  */
@@ -86,12 +88,12 @@ public object ResourceGenerator {
                 .groupBy { it.sourceSet }
                 .toSortedMap(nullsFirst())
                 .forEach { (sourceSet, group) ->
-                    val sorted = group.sortedWith(compareBy({ it.type.ordinal }, { it.key }))
+                    val sorted = group.sortedWith(compareBy({ it.type.ordinal }, { it.name }))
                     files += PlannedResourceFile(
                         relativeDir = platform.valuesDir(sourceSet, folder),
                         locale = locale,
                         elements = sorted.map { it.toElement(locale, isDefault) },
-                        comments = sorted.filter { it.xmlComment && !it.context.isNullOrBlank() }.associate { it.key to it.context!! },
+                        comments = sorted.filter { it.xmlComment && !it.context.isNullOrBlank() }.associate { it.name to it.context!! },
                     )
                 }
         }
@@ -100,7 +102,7 @@ public object ResourceGenerator {
 
     private fun CatalogEntry.toElement(locale: LocaleTag, isDefault: Boolean) = XmlResourceElement(
         type = type,
-        name = key,
+        name = name,
         value = values.getValue(locale),
         // translatable="false" only makes sense on the default value; other locales never contain such entries.
         translatable = translatable || !isDefault,

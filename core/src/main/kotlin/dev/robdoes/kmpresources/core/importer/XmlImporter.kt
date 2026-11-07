@@ -3,6 +3,7 @@ package dev.robdoes.kmpresources.core.importer
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.ResourceType
@@ -36,17 +37,18 @@ public data class ImportSource(
 }
 
 /**
- * A key that is defined differently in several modules. The catalog can hold only one definition per key, so the
- * import keeps the most common variant and reports the others; applying the import would change those modules.
+ * A resource name that has different definitions in several modules (e.g. `save` = "Speichern" in `:auth` but
+ * "Sichern" in `:task`). The import keeps every variant as its own module-qualified entry, so nothing changes in
+ * the build; the validator reports the clash so it can be resolved in the IDE.
  *
- * @property key the resource key.
- * @property keptFrom modules whose definition was kept.
- * @property differingModules modules with a different definition.
+ * @property name the resource name.
+ * @property entryIds ids of the created entries, one per variant.
  */
-public data class KeyConflict(val key: String, val keptFrom: List<ModulePath>, val differingModules: List<ModulePath>)
+public data class NameClash(val name: String, val entryIds: List<String>)
 
 /**
- * Several keys with exactly the same type and default value, e.g. `save` and `button_save` both being "Save".
+ * Several entries with different names but the same type and default value, e.g. `save` and `button_save` both
+ * being "Save".
  * They are candidates for merging into one key; the import never merges them on its own because that would
  * require renaming code references.
  */
@@ -55,13 +57,13 @@ public data class DuplicateValueGroup(val type: ResourceType, val defaultValue: 
 /**
  * Findings of an import run.
  *
- * @property conflicts keys with different definitions across modules.
- * @property duplicates merge suggestions.
+ * @property clashes names with different definitions across modules (not blocking, resolved in the IDE).
+ * @property duplicates merge suggestions (also stored as `duplicates:` in the catalog).
  * @property skipped files or elements that were not imported, with the reason.
  * @property blocking human-readable reasons why the import must not be applied as-is (data would be lost).
  */
 public data class ImportReport(
-    val conflicts: List<KeyConflict>,
+    val clashes: List<NameClash>,
     val duplicates: List<DuplicateValueGroup>,
     val skipped: List<String>,
     val blocking: List<String>,
@@ -137,37 +139,43 @@ public object XmlImporter {
             }
         }
 
-        val conflicts = mutableListOf<KeyConflict>()
+        val clashes = mutableListOf<NameClash>()
         val entries = sortedMapOf<String, CatalogEntry>()
-        for ((key, byModule) in definitions) {
-            // Group identical definitions; the largest group wins, ties are broken by module path for stability.
+        for ((name, byModule) in definitions) {
+            // Modules with identical definitions share one entry. A single shared variant gets the plain name as id;
+            // module-specific entries and clashing variants get ":module/name" ids, so ids never collide.
             val variants = byModule.entries.groupBy({ it.value.signature() }, { it.key })
-                .entries.sortedWith(compareByDescending<Map.Entry<Any, List<ModulePath>>> { it.value.size }.thenBy { it.value.min() })
-            val keptModules = variants.first().value.sorted()
-            val kept = byModule.getValue(keptModules.first())
-            if (variants.size > 1) {
-                conflicts += KeyConflict(key, keptModules, variants.drop(1).flatMap { it.value }.sorted())
+                .values.map { it.sorted() }.sortedBy { it.first() }
+            val ids = variants.map { modules ->
+                val id = if (variants.size == 1 && modules.size > 1) name else EntryIds.qualified(modules.first(), name)
+                val definition = byModule.getValue(modules.first())
+                val sourceSet = modules.map { byModule.getValue(it) }.map { it.sourceSet to it.platform }.distinct()
+                    .singleOrNull()?.let { (set, platform) -> set.takeIf { it != platform.defaultSourceSet } }
+                entries[id] = CatalogEntry(
+                    id = id,
+                    type = definition.type,
+                    modules = modules,
+                    values = locales.filter { it in definition.values }.associateWith { definition.values.getValue(it) },
+                    name = name,
+                    translatable = definition.translatable,
+                    sourceSet = sourceSet,
+                )
+                id
             }
-            val sourceSets = keptModules.map { byModule.getValue(it) }.map { it.sourceSet to it.platform }.distinct()
-            val sourceSet = sourceSets.singleOrNull()?.let { (set, platform) -> set.takeIf { it != platform.defaultSourceSet } }
-            entries[key] = CatalogEntry(
-                key = key,
-                type = kept.type,
-                modules = byModule.keys.sorted(),
-                values = locales.filter { it in kept.values }.associateWith { kept.values.getValue(it) },
-                translatable = kept.translatable,
-                sourceSet = sourceSet,
-            )
+            if (variants.size > 1) clashes += NameClash(name, ids.sorted())
         }
 
         val orderedLocales = listOf(defaultLocale) + (locales - defaultLocale).sorted()
+        val duplicates = findDuplicates(entries.values, defaultLocale)
+        duplicates.forEach { group ->
+            group.keys.forEach { id -> entries[id] = entries.getValue(id).copy(duplicates = group.keys - id) }
+        }
         val catalog = Catalog(defaultLocale, orderedLocales, entries)
-        conflicts.forEach { blocking += "'${it.key}' differs between ${it.keptFrom.joinToString()} and ${it.differingModules.joinToString()}" }
         blocking += verify(catalog, parsedFiles)
 
         return ImportResult(
             catalog,
-            ImportReport(conflicts, findDuplicates(catalog), skipped, blocking.distinct()),
+            ImportReport(clashes, duplicates, skipped, blocking.distinct()),
         )
     }
 
@@ -200,12 +208,13 @@ public object XmlImporter {
         return problems
     }
 
-    private fun findDuplicates(catalog: Catalog): List<DuplicateValueGroup> =
-        catalog.entries.values
-            .mapNotNull { entry -> entry.values[catalog.defaultLocale]?.let { (entry.type to it) to entry.key } }
+    /** Groups entries with different names but the same type and default value (merge candidates). */
+    private fun findDuplicates(entries: Collection<CatalogEntry>, defaultLocale: LocaleTag): List<DuplicateValueGroup> =
+        entries
+            .mapNotNull { entry -> entry.values[defaultLocale]?.let { (entry.type to it) to entry } }
             .groupBy({ it.first }, { it.second })
-            .filterValues { it.size > 1 }
-            .map { (typeAndValue, keys) -> DuplicateValueGroup(typeAndValue.first, typeAndValue.second, keys.sorted()) }
+            .filterValues { group -> group.map { it.name }.distinct().size > 1 }
+            .map { (typeAndValue, group) -> DuplicateValueGroup(typeAndValue.first, typeAndValue.second, group.map { it.id }.sorted()) }
             .sortedBy { it.keys.first() }
 
     /** Mutable accumulator for one key in one module. */

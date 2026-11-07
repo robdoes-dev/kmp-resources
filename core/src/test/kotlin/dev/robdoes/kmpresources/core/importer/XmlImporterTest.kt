@@ -45,18 +45,21 @@ class XmlImporterTest {
         val catalog = result.catalog
         assertEquals(listOf(en, de), catalog.locales)
         val save = catalog.entries.getValue("save")
-        assertEquals(listOf(hashtag, timer), save.modules)
+        assertEquals(listOf(hashtag, timer), save.modules, "identical definitions are merged into one shared entry")
+        assertEquals(setOf("save", ":feature:timer/timer", ":feature:hashtag/button_save", ":androidApp/app_name", ":androidApp/dont"), catalog.entries.keys)
         assertEquals(mapOf(en to ResourceValue.Text("Save"), de to ResourceValue.Text("Speichern")), save.values)
-        assertEquals(false, catalog.entries.getValue("app_name").translatable)
-        assertEquals(ResourceValue.Text("Don't"), catalog.entries.getValue("dont").values[en])
+        assertEquals(false, catalog.entries.getValue(":androidApp/app_name").translatable)
+        assertEquals(ResourceValue.Text("Don't"), catalog.entries.getValue(":androidApp/dont").values[en])
 
         assertTrue(result.report.isSafeToApply, result.report.blocking.joinToString("\n"))
-        assertEquals(listOf("button_save", "save"), result.report.duplicates.single().keys)
+        assertEquals(listOf(":feature:hashtag/button_save", "save"), result.report.duplicates.single().keys)
+        assertEquals(listOf("save"), catalog.entries.getValue(":feature:hashtag/button_save").duplicates)
+        assertEquals(listOf(":feature:hashtag/button_save"), save.duplicates)
         assertTrue(result.report.skipped.single().contains("values-night"))
     }
 
     @Test
-    fun `different definitions of the same key block the import`() {
+    fun `different definitions of the same name become module-qualified entries without blocking`() {
         val result = XmlImporter.import(
             listOf(
                 compose(timer, "values", """<string name="title">Timer</string>"""),
@@ -65,9 +68,15 @@ class XmlImporterTest {
             ),
             en,
         )
-        assertEquals(KeyConflict("title", listOf(app, timer), listOf(hashtag)), result.report.conflicts.single())
-        assertFalse(result.report.isSafeToApply)
-        assertTrue(result.report.blocking.any { ":feature:hashtag" in it && "would change" in it }, result.report.blocking.joinToString("\n"))
+        assertTrue(result.report.isSafeToApply, result.report.blocking.joinToString("\n"))
+        assertEquals(NameClash("title", listOf(":androidApp/title", ":feature:hashtag/title")), result.report.clashes.single())
+        val shared = result.catalog.entries.getValue(":androidApp/title")
+        assertEquals(listOf(app, timer), shared.modules)
+        assertEquals("title", shared.name)
+        assertEquals(ResourceValue.Text("Hashtags"), result.catalog.entries.getValue(":feature:hashtag/title").values[en])
+
+        val problems = dev.robdoes.kmpresources.core.validate.CatalogValidator().validate(result.catalog)
+        assertEquals(setOf(":androidApp/title", ":feature:hashtag/title"), problems.filter { it.code == "name-clash" }.map { it.key }.toSet())
     }
 
     @Test
