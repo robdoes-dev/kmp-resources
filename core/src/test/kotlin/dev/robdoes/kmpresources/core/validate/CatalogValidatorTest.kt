@@ -162,4 +162,12 @@ class FormatArgsTest {
         assertEquals(3, FormatArgs.requiredArgumentCount("%3\$s first"))
         assertEquals(mapOf(1 to 'f'), FormatArgs.signature("%.2f km"))
     }
+
+    @Test
+    fun `percent signs in running text are not placeholders`() {
+        assertEquals(0, FormatArgs.requiredArgumentCount("Fokuskapazität auf 100 % zurück"))
+        assertEquals(0, FormatArgs.requiredArgumentCount("50 % der Zeit"))
+        assertEquals(0, FormatArgs.requiredArgumentCount("100%ig sicher"))
+        assertEquals(1, FormatArgs.requiredArgumentCount("%1\$d %% erledigt"))
+    }
 }

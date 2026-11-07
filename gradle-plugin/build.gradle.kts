@@ -7,10 +7,22 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 plugins {
     id("kmpres.kotlin-library")
     `java-gradle-plugin`
+    `maven-publish`
 }
 
 group = "dev.robdoes.kmpresources"
-version = providers.gradleProperty("gradlePluginVersion").getOrElse("0.1.0-SNAPSHOT")
+version = providers.gradleProperty("libraryVersion").get()
+
+java {
+    withSourcesJar()
+}
+
+// java-gradle-plugin creates the "pluginMaven" publication; give it a descriptive artifact id.
+publishing {
+    publications.withType<MavenPublication>().matching { it.name == "pluginMaven" }.configureEach {
+        artifactId = "kmp-resources-gradle-plugin"
+    }
+}
 
 kotlin {
     compilerOptions {

@@ -28,4 +28,21 @@ internal object PlatformDetection {
             else -> null
         }
     }
+
+    /**
+     * The source set a module keeps its resources in: the one whose `values*` directories contain the most XML files.
+     * Without existing files, Kotlin Multiplatform modules with an `androidMain` source set use it for Android
+     * resources; otherwise the platform default (`commonMain` / `main`) applies.
+     */
+    fun sourceSetFromDisk(moduleDir: File, platform: ResourcePlatform): String {
+        val sourceSets = File(moduleDir, "src").listFiles { file -> file.isDirectory }.orEmpty()
+        val counts = sourceSets.associate { sourceSet ->
+            val resDir = File(sourceSet, platform.resourceDirName)
+            sourceSet.name to resDir.listFiles { f -> f.isDirectory && f.name.startsWith(ResourcePlatform.VALUES) }.orEmpty()
+                .sumOf { values -> values.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty().size }
+        }.filterValues { it > 0 }
+        counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).firstOrNull()?.let { return it.key }
+        val names = sourceSets.map { it.name }.toSet()
+        return if (platform == ResourcePlatform.ANDROID && "androidMain" in names && "main" !in names) "androidMain" else platform.defaultSourceSet
+    }
 }

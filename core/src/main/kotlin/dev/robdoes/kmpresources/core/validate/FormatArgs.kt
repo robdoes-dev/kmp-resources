@@ -11,7 +11,12 @@ public object FormatArgs {
     /** One placeholder: [index] is 1-based (explicit or implicit position), [conversion] the conversion character. */
     public data class Placeholder(val index: Int, val conversion: Char)
 
-    private val PATTERN = Regex("""%(?:(\d+)\$)?[-#+ 0,(<]*\d*(?:\.\d+)?([a-zA-Z%])""")
+    /**
+     * Valid `java.util.Formatter` conversions only. The space flag is deliberately not supported: it is practically
+     * never used in resources, but `100 % sicher` or `50 % der Zeit` (German / French typography) would otherwise be
+     * read as placeholders.
+     */
+    private val PATTERN = Regex("""%(?:(\d+)\$)?[-#+0,(<]*\d*(?:\.\d+)?([bBhHsScCdoxXeEfgGaAtTn%])""")
 
     /** Returns all argument placeholders of [text] in order of appearance. */
     public fun placeholders(text: String): List<Placeholder> {

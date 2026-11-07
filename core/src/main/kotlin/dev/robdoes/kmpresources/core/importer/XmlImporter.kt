@@ -139,6 +139,7 @@ public object XmlImporter {
             }
         }
 
+        val moduleSourceSets = moduleSourceSets(parsedFiles.map { it.first })
         val clashes = mutableListOf<NameClash>()
         val entries = sortedMapOf<String, CatalogEntry>()
         for ((name, byModule) in definitions) {
@@ -149,8 +150,9 @@ public object XmlImporter {
             val ids = variants.map { modules ->
                 val id = if (variants.size == 1 && modules.size > 1) name else EntryIds.qualified(modules.first(), name)
                 val definition = byModule.getValue(modules.first())
-                val sourceSet = modules.map { byModule.getValue(it) }.map { it.sourceSet to it.platform }.distinct()
-                    .singleOrNull()?.let { (set, platform) -> set.takeIf { it != platform.defaultSourceSet } }
+                // Only record a source set when it deviates from where the module keeps its other resources.
+                val sourceSet = modules.map { module -> byModule.getValue(module).sourceSet.takeIf { it != moduleSourceSets.getValue(module) } }
+                    .distinct().singleOrNull()
                 entries[id] = CatalogEntry(
                     id = id,
                     type = definition.type,
@@ -171,7 +173,7 @@ public object XmlImporter {
             group.keys.forEach { id -> entries[id] = entries.getValue(id).copy(duplicates = group.keys - id) }
         }
         val catalog = Catalog(defaultLocale, orderedLocales, entries)
-        blocking += verify(catalog, parsedFiles)
+        blocking += verify(catalog, parsedFiles, moduleSourceSets)
 
         return ImportResult(
             catalog,
@@ -183,12 +185,16 @@ public object XmlImporter {
      * Regenerates every imported directory from [catalog] and compares it with the original elements.
      * Returns one message per directory whose content would change.
      */
-    private fun verify(catalog: Catalog, parsedFiles: List<Pair<ImportSource, List<XmlResourceElement>>>): List<String> {
+    private fun verify(
+        catalog: Catalog,
+        parsedFiles: List<Pair<ImportSource, List<XmlResourceElement>>>,
+        moduleSourceSets: Map<ModulePath, String>,
+    ): List<String> {
         val originalByDir = parsedFiles.groupBy({ (source, _) -> Triple(source.module, source.platform, source.platform.valuesDir(source.sourceSet, source.folder)) }, { it.second })
             .mapValues { (_, lists) -> lists.flatten() }
         val problems = mutableListOf<String>()
         originalByDir.keys.map { it.first to it.second }.distinct().forEach { (module, platform) ->
-            val planned = ResourceGenerator.plan(catalog, module, platform).files.associateBy { it.relativeDir }
+            val planned = ResourceGenerator.plan(catalog, module, platform, moduleSourceSets.getValue(module)).files.associateBy { it.relativeDir }
             originalByDir.filterKeys { it.first == module && it.second == platform }.forEach { (dirKey, original) ->
                 val dir = dirKey.third
                 val generated = planned[dir]?.elements.orEmpty()
@@ -207,6 +213,16 @@ public object XmlImporter {
         }
         return problems
     }
+
+    /**
+     * The source set each module keeps its string resources in: the one with the most string files, e.g. `androidMain`
+     * for a Kotlin Multiplatform library with Android resources, `main` for a plain Android module.
+     * Callers that generate for an imported module must pass the same value to [ResourceGenerator.plan].
+     */
+    public fun moduleSourceSets(sources: List<ImportSource>): Map<ModulePath, String> =
+        sources.groupBy { it.module }.mapValues { (_, files) ->
+            files.groupingBy { it.sourceSet }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).first().key
+        }
 
     /** Groups entries with different names but the same type and default value (merge candidates). */
     private fun findDuplicates(entries: Collection<CatalogEntry>, defaultLocale: LocaleTag): List<DuplicateValueGroup> =

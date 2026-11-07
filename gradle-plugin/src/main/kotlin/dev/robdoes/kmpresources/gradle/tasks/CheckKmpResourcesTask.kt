@@ -76,7 +76,7 @@ public abstract class CheckKmpResourcesTask : DefaultTask() {
         moduleDirectory: File,
         platform: ResourcePlatform,
         catalogFiles: CatalogFiles,
-    ): List<CatalogProblem> = ResourceGenerator.plan(catalog, module, platform).files.mapNotNull { planned ->
+    ): List<CatalogProblem> = ResourceGenerator.plan(catalog, module, platform, PlatformDetection.sourceSetFromDisk(moduleDirectory, platform)).files.mapNotNull { planned ->
         val dir = File(moduleDirectory, planned.relativeDir)
         val generated = dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty()
             .firstOrNull { ResourceXml.readMarker(it.readText()) != null }

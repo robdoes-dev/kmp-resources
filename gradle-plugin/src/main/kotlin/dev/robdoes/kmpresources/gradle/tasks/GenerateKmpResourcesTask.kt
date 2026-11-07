@@ -99,7 +99,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             return
         }
 
-        val plan = ResourceGenerator.plan(catalog, module, resourcePlatform)
+        val plan = ResourceGenerator.plan(catalog, module, resourcePlatform, PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform))
         val backupDir = backupRoot.get().asFile.resolve(LocalDateTime.now().format(BACKUP_TIMESTAMP))
         val report = ModuleWriter(
             moduleDir = moduleDirectory,

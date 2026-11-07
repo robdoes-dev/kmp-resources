@@ -6,9 +6,24 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
  */
 plugins {
     id("kmpres.kotlin-library")
+    `maven-publish`
 }
 
 group = "dev.robdoes.kmpresources"
+version = providers.gradleProperty("libraryVersion").get()
+
+java {
+    withSourcesJar()
+}
+
+publishing {
+    publications {
+        register<MavenPublication>("maven") {
+            artifactId = "kmp-resources-core"
+            from(components["java"])
+        }
+    }
+}
 
 kotlin {
     compilerOptions {

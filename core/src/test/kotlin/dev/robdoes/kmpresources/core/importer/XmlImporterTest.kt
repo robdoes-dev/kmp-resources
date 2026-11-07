@@ -106,4 +106,19 @@ class XmlImporterTest {
         val parsed = assertIs<CatalogParseResult.Success>(CatalogParser().parse(CatalogSource("kmp-resources.yml", files.values.single())))
         assertEquals(result.catalog, parsed.catalog)
     }
+
+    @Test
+    fun `shared entries respect each module's own source set`() {
+        val infra = ModulePath.parse(":core:infra")
+        val sources = listOf(
+            ImportSource(app, ResourcePlatform.ANDROID, "main", "values", "strings.xml", """<resources><string name="channel">Timers</string><string name="app">App</string></resources>"""),
+            ImportSource(infra, ResourcePlatform.ANDROID, "androidMain", "values", "strings.xml", """<resources><string name="channel">Timers</string></resources>"""),
+        )
+        val result = XmlImporter.import(sources, en)
+        assertTrue(result.report.isSafeToApply, result.report.blocking.joinToString("\n"))
+        val channel = result.catalog.entries.getValue("channel")
+        assertEquals(listOf(app, infra), channel.modules)
+        assertEquals(null, channel.sourceSet, "the source set belongs to the module, not to the entry")
+        assertEquals(mapOf(app to "main", infra to "androidMain"), XmlImporter.moduleSourceSets(sources))
+    }
 }

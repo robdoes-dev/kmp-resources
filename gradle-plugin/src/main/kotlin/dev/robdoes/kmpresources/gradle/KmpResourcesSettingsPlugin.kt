@@ -11,6 +11,7 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.initialization.ProjectDescriptor
 import org.gradle.api.initialization.Settings
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Settings plugin `dev.robdoes.kmp-resources`.
@@ -20,7 +21,8 @@ import org.gradle.api.initialization.Settings
  * `kmpResourcesCheck`, `kmpResourcesImport`, `kmpResourcesSplit` and `kmpResourcesMerge`.
  *
  * The plugin only configures each project from within that project (`gradle.lifecycle.beforeProject`), so it is
- * compatible with the configuration cache and Isolated Projects. Requires Gradle 8.8+.
+ * compatible with the configuration cache and Isolated Projects. Tasks of other plugins are only looked up by name,
+ * never realized eagerly. Requires Gradle 8.8+.
  */
 public class KmpResourcesSettingsPlugin : Plugin<Settings> {
 
@@ -49,12 +51,18 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
     }
 
     private fun configureModule(project: Project, extension: KmpResourcesExtension) {
-        val platform = project.objects.property(ResourcePlatform::class.java)
-        PlatformDetection.ANDROID_PLUGINS.forEach { id ->
-            project.pluginManager.withPlugin(id) { if (!platform.isPresent) platform.set(ResourcePlatform.ANDROID) }
+        // Plugins may be applied in any order; remember what was applied and decide lazily (after configuration).
+        val hasCompose = AtomicBoolean(false)
+        val hasAndroid = AtomicBoolean(false)
+        project.pluginManager.withPlugin(PlatformDetection.COMPOSE_PLUGIN) { hasCompose.set(true) }
+        PlatformDetection.ANDROID_PLUGINS.forEach { id -> project.pluginManager.withPlugin(id) { hasAndroid.set(true) } }
+        val platform = project.provider {
+            when {
+                hasCompose.get() -> ResourcePlatform.COMPOSE
+                hasAndroid.get() -> ResourcePlatform.ANDROID
+                else -> null
+            }
         }
-        project.pluginManager.withPlugin(PlatformDetection.COMPOSE_PLUGIN) { platform.set(ResourcePlatform.COMPOSE) }
-        platform.finalizeValueOnRead()
 
         val generate = project.tasks.register(GENERATE_TASK, GenerateKmpResourcesTask::class.java) { task ->
             task.group = GROUP
@@ -72,7 +80,13 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.group = GROUP
             task.description = "Regenerates this module's string resources and the Compose resource accessors (Res.string.*)."
             task.dependsOn(generate)
-            task.dependsOn(project.tasks.matching { it.name.startsWith("generateResourceAccessorsFor") || it.name == "generateComposeResClass" })
+            // Depend on task *names* only: tasks.names does not create any task, so unrelated (possibly
+            // misconfigured) tasks of other plugins are never realized.
+            task.dependsOn(
+                project.provider {
+                    project.tasks.names.filter { it.startsWith("generateResourceAccessorsFor") || it == "generateComposeResClass" }
+                },
+            )
         }
 
         val check = project.tasks.register(CHECK_TASK, CheckKmpResourcesTask::class.java) { task ->
@@ -83,13 +97,13 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.moduleDir.set(project.layout.projectDirectory)
             task.platform.set(platform)
         }
-        project.tasks.matching { it.name == "check" }.configureEach { it.dependsOn(check) }
+        project.tasks.named { it == "check" }.configureEach { it.dependsOn(check) }
 
         // Generate before the resource processing of Compose Multiplatform and Android.
-        project.tasks.matching { task ->
-            task.name.startsWith("prepareComposeResourcesTaskFor") ||
-                task.name.startsWith("convertXmlValueResourcesFor") ||
-                task.name == "preBuild"
+        project.tasks.named { name ->
+            name.startsWith("prepareComposeResourcesTaskFor") ||
+                name.startsWith("convertXmlValueResourcesFor") ||
+                name == "preBuild"
         }.configureEach { task ->
             if (extension.generateOnBuild.get()) task.dependsOn(generate)
         }

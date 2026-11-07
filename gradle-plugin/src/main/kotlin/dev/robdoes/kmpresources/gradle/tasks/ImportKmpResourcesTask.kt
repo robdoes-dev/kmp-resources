@@ -162,6 +162,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
                 (inDir - keep).forEach { sourceFile(moduleDirs, it).delete() }
             }
         }
+        val moduleSourceSets = XmlImporter.moduleSourceSets(sources)
         sources.map { it.module to it.platform }.distinct().forEach { (module, platform) ->
             val moduleDir = File(moduleDirs.getValue(module.value))
             val report = ModuleWriter(
@@ -171,7 +172,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
                 defaultFileName = "strings.xml",
                 backupDir = backupRoot.resolve("regenerated${module.value.replace(':', '/')}"),
                 adoptExisting = true,
-            ).apply(ResourceGenerator.plan(result.catalog, module, platform))
+            ).apply(ResourceGenerator.plan(result.catalog, module, platform, moduleSourceSets.getValue(module)))
             report.skipped.forEach { logger.warn("KMP Resources: {}: {}", module, it) }
             logger.lifecycle("KMP Resources: {} – {} file(s) taken over", module, report.written.size + report.unchanged.size)
         }
@@ -197,7 +198,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
         )
         section(
             "Duplicate values – different names, same text; candidates for merging in the IDE",
-            report.duplicates.map { "${it.keys.joinToString()} = ${it.defaultValue}" },
+            report.duplicates.map { "${it.keys.joinToString()} = ${it.defaultValue.display()}" },
         )
         section("Not imported", report.skipped)
         if (report.blocking.isEmpty() && extraBlocking.isEmpty()) appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
@@ -208,5 +209,11 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
         appendLine("## $title (${lines.size})")
         lines.forEach { appendLine("- $it") }
         appendLine()
+    }
+
+    private fun dev.robdoes.kmpresources.core.model.ResourceValue.display(): String = when (this) {
+        is dev.robdoes.kmpresources.core.model.ResourceValue.Text -> "\"$text\""
+        is dev.robdoes.kmpresources.core.model.ResourceValue.Plural -> forms.entries.joinToString(prefix = "{", postfix = "}") { "${it.key.yamlName}: \"${it.value}\"" }
+        is dev.robdoes.kmpresources.core.model.ResourceValue.StringArray -> items.joinToString(prefix = "[", postfix = "]") { "\"$it\"" }
     }
 }

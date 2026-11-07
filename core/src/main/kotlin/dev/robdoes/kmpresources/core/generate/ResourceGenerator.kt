@@ -68,8 +68,18 @@ public data class ModuleGenerationPlan(
  */
 public object ResourceGenerator {
 
-    /** Creates the [ModuleGenerationPlan] of [module] for [platform]. */
-    public fun plan(catalog: Catalog, module: ModulePath, platform: ResourcePlatform): ModuleGenerationPlan {
+    /**
+     * Creates the [ModuleGenerationPlan] of [module] for [platform].
+     *
+     * @param moduleSourceSet the source set this module keeps its resources in (e.g. `androidMain` for a Kotlin
+     *   Multiplatform library with Android resources). Entries without a [CatalogEntry.sourceSet] override go there.
+     */
+    public fun plan(
+        catalog: Catalog,
+        module: ModulePath,
+        platform: ResourcePlatform,
+        moduleSourceSet: String = platform.defaultSourceSet,
+    ): ModuleGenerationPlan {
         val entries = catalog.entries.values
             .filter { module in it.modules && catalog.defaultLocale in it.values }
         val unsupported = mutableListOf<LocaleTag>()
@@ -85,8 +95,8 @@ public object ResourceGenerator {
             // Entries may override the source set; group so each source set gets its own directory.
             entries.filter { isDefault || it.translatable }
                 .filter { locale in it.values }
-                .groupBy { it.sourceSet }
-                .toSortedMap(nullsFirst())
+                .groupBy { it.sourceSet ?: moduleSourceSet }
+                .toSortedMap()
                 .forEach { (sourceSet, group) ->
                     val sorted = group.sortedWith(compareBy({ it.type.ordinal }, { it.name }))
                     files += PlannedResourceFile(
