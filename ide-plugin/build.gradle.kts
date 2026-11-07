@@ -22,6 +22,10 @@ repositories {
 }
 
 dependencies {
+    // The IDE ships its own Kotlin stdlib; bundling another one would conflict.
+    implementation(project(":core")) {
+        exclude(group = "org.jetbrains.kotlin")
+    }
     testImplementation(libs.junit)
     testImplementation(libs.opentest4j)
     testImplementation(kotlin("test"))

@@ -32,6 +32,12 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <errorHandler implementation="dev.robdoes.kmpresources.core.infrastructure.error.KmpErrorReportSubmitter"/>
+        <projectConfigurable
+                parentId="tools"
+                id="dev.robdoes.kmpresources.settings"
+                instance="dev.robdoes.kmpresources.settings.KmpResourcesConfigurable"
+                key="settings.display.name"
+                bundle="messages.KmpResourcesBundle"/>
         <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
         <fileEditorProvider implementation="dev.robdoes.kmpresources.presentation.editor.KmpResourceEditorProvider"/>
         <gotoDeclarationHandler implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>

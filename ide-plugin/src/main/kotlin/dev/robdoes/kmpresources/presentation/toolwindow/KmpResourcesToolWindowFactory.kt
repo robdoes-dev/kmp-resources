@@ -1,5 +1,8 @@
 package dev.robdoes.kmpresources.presentation.toolwindow
 
+import dev.robdoes.kmpresources.catalog.ui.CatalogPanel
+import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle
+
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.ToolWindow
@@ -23,9 +26,15 @@ import com.intellij.ui.content.ContentFactory
  */
 internal class KmpResourcesToolWindowFactory : ToolWindowFactory, DumbAware {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
-        val panel = KmpResourcesToolWindowPanel(project, toolWindow)
+        val factory = ContentFactory.getInstance()
 
-        val content = ContentFactory.getInstance().createContent(panel, "", false)
+        // Catalog view (2.0): the YAML catalog as a table. Disposed together with its content.
+        val catalogContent = factory.createContent(null, KmpResourcesBundle.message("catalog.tab.title"), false)
+        catalogContent.component = CatalogPanel(project, catalogContent)
+        toolWindow.contentManager.addContent(catalogContent)
+
+        val panel = KmpResourcesToolWindowPanel(project, toolWindow)
+        val content = factory.createContent(panel, KmpResourcesBundle.message("ui.toolwindow.pane.title"), false)
         toolWindow.contentManager.addContent(content)
     }
 }
