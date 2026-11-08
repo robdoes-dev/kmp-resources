@@ -157,7 +157,7 @@ private object XmlResourceUpdater {
  * in a given Kotlin file. It uses the detected resource system and import contexts to ensure accurate
  * updates within the file's scope.
  */
-private object KotlinUsageUpdater {
+internal object KotlinUsageUpdater {
 
     /**
      * Updates all usages of a resource key in the given Kotlin file.
@@ -202,7 +202,7 @@ private object KotlinUsageUpdater {
  * of a larger resource renaming operation, ensuring that import directives
  * and relevant references in the file are updated consistently.
  */
-private object KotlinImportUpdater {
+internal object KotlinImportUpdater {
     /**
      * Updates the import directives in the given Kotlin file by replacing occurrences of the old key with the new key.
      *

@@ -1,6 +1,25 @@
 package dev.robdoes.kmpresources.catalog.ui
 
 import com.intellij.icons.AllIcons
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.ui.Messages
+import com.intellij.ui.PopupHandler
+import dev.robdoes.kmpresources.catalog.edit.CatalogEdit
+import dev.robdoes.kmpresources.catalog.edit.CatalogEditor
+import dev.robdoes.kmpresources.catalog.edit.CatalogEntryDialog
+import dev.robdoes.kmpresources.catalog.edit.EditResult
+import dev.robdoes.kmpresources.catalog.edit.ModuleChooserDialog
+import dev.robdoes.kmpresources.catalog.edit.ProjectModules
+import java.awt.event.KeyEvent
+import javax.swing.AbstractAction
+import javax.swing.JComponent
+import javax.swing.KeyStroke
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -96,7 +115,19 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
             override fun textChanged(e: DocumentEvent) = refilter()
         })
 
+        val actions = DefaultActionGroup(
+            panelAction(message("catalog.action.add"), AllIcons.General.Add, enabled = { catalog != null }) { edit(null) },
+            panelAction(message("catalog.action.edit"), AllIcons.Actions.Edit, enabled = { table.selectedRowCount == 1 }) { edit(selectedRow()) },
+            panelAction(message("catalog.action.delete"), AllIcons.General.Remove, enabled = { table.selectedRowCount > 0 }) { deleteSelected() },
+        )
+        val actionToolbar = ActionManager.getInstance().createActionToolbar("KmpResourcesCatalog", actions, true).apply { targetComponent = table }
+        PopupHandler.installPopupMenu(table, actions, "KmpResourcesCatalogPopup")
+        bindKey(KeyEvent.VK_ENTER, "kmpEdit") { selectedRow()?.let(::edit) }
+        bindKey(KeyEvent.VK_DELETE, "kmpDelete") { deleteSelected() }
+        bindKey(KeyEvent.VK_BACK_SPACE, "kmpDelete") { deleteSelected() }
+
         val toolbar = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(8), JBUI.scale(4))).apply {
+            add(actionToolbar.component)
             add(search)
             add(filter)
             add(countLabel)
@@ -112,7 +143,13 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
 
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
-                if (e.clickCount == 2 && table.selectedRow >= 0) navigateToEntry(selectedRow() ?: return)
+                val viewRow = table.rowAtPoint(e.point).takeIf { it >= 0 } ?: return
+                val column = table.convertColumnIndexToModel(table.columnAtPoint(e.point))
+                val row = model.rowAt(table.convertRowIndexToModel(viewRow))
+                when {
+                    e.clickCount == 1 && model.isModulesColumn(column) -> chooseModules(row)
+                    e.clickCount == 2 -> edit(row)
+                }
             }
         })
 
@@ -213,7 +250,87 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         table.scrollRectToVisible(table.getCellRect(viewIndex, 0, true))
     }
 
-    /** Opens the catalog at the entry's line (until the edit dialog exists). */
+    // ---------------------------------------------------------------------------------------------------------
+    // Editing
+
+    /** Opens the edit dialog for [row], or the "new entry" dialog for `null`. */
+    private fun edit(row: CatalogRow?) {
+        val current = catalog ?: return
+        val preselected = row?.entry?.modules ?: selectedRow()?.entry?.modules.orEmpty()
+        service.launch(parent) {
+            val modules = ProjectModules.all(project)
+            withContext(Dispatchers.EDT) {
+                val dialog = CatalogEntryDialog(project, current, row?.entry, modules, preselected)
+                if (dialog.showAndGet()) dialog.result?.let { save(CatalogEdit.Upsert(row?.entry, it)) }
+            }
+        }
+    }
+
+    /** Opens the module chooser for [row] and saves the new assignment. */
+    private fun chooseModules(row: CatalogRow) {
+        service.launch(parent) {
+            val modules = ProjectModules.all(project)
+            withContext(Dispatchers.EDT) {
+                val chooser = ModuleChooserDialog(project, modules, row.entry.modules, row.entry.name)
+                if (chooser.showAndGet() && chooser.result != row.entry.modules) {
+                    save(CatalogEdit.Upsert(row.entry, row.entry.copy(modules = chooser.result)))
+                }
+            }
+        }
+    }
+
+    private fun deleteSelected() {
+        val entries = table.selectedRows.map { model.rowAt(table.convertRowIndexToModel(it)).entry }
+        if (entries.isEmpty()) return
+        val names = entries.take(MAX_LISTED).joinToString("\n") { "• ${it.name}  (${it.modules.joinToString()})" } +
+            if (entries.size > MAX_LISTED) "\n…" else ""
+        val answer = Messages.showYesNoDialog(
+            project,
+            message("catalog.delete.message", entries.size, names),
+            message("catalog.delete.title", entries.size),
+            message("catalog.delete.yes"),
+            Messages.getCancelButton(),
+            Messages.getWarningIcon(),
+        )
+        if (answer == Messages.YES) save(CatalogEdit.Delete(entries))
+    }
+
+    private fun save(edit: CatalogEdit) {
+        service.launch(parent) {
+            val result = CatalogEditor(project).apply(edit)
+            withContext(Dispatchers.EDT) {
+                when (result) {
+                    is EditResult.Rejected -> notify(result.reason, NotificationType.WARNING)
+                    is EditResult.Applied -> if (result.renamedReferences > 0 || !KmpResourcesSettings.getInstance().state.autoSyncAfterSave) {
+                        val synced = if (KmpResourcesSettings.getInstance().state.autoSyncAfterSave) message("catalog.saved.synced", result.affectedModules.size)
+                        else message("catalog.saved.not.synced")
+                        notify(message("catalog.saved", result.renamedReferences, synced), NotificationType.INFORMATION)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun notify(text: String, type: NotificationType) {
+        NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP).createNotification(text, type).notify(project)
+    }
+
+    private fun panelAction(text: String, icon: Icon, enabled: () -> Boolean, run: () -> Unit) = object : DumbAwareAction(text, null, icon) {
+        override fun actionPerformed(e: AnActionEvent) = run()
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = enabled()
+        }
+        override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+    }
+
+    private fun bindKey(key: Int, name: String, run: () -> Unit) {
+        table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(key, 0), name)
+        table.actionMap.put(name, object : AbstractAction() {
+            override fun actionPerformed(e: java.awt.event.ActionEvent) = run()
+        })
+    }
+
+    /** Opens the catalog file at the entry's line. */
     private fun navigateToEntry(row: CatalogRow) {
         val file = baseFile ?: return
         val document = FileDocumentManager.getInstance().getDocument(file) ?: return
@@ -279,6 +396,9 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
     }
 
     private companion object {
+        const val NOTIFICATION_GROUP = "KMP Resources"
+        const val MAX_LISTED = 10
+
         /** Red warning triangle for name clashes. */
         val CLASH_ICON: Icon = IconUtil.colorize(AllIcons.General.Warning, JBColor.RED)
 

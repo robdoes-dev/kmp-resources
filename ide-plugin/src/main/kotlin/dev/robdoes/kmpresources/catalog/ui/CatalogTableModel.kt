@@ -206,6 +206,9 @@ internal class CatalogTableModel : AbstractTableModel() {
 
     override fun isCellEditable(rowIndex: Int, columnIndex: Int): Boolean = false
 
+    /** Whether [column] is the modules column (opens the module chooser on click). */
+    fun isModulesColumn(column: Int): Boolean = column == FIXED_LEADING + locales.size
+
     companion object {
         const val COL_STATUS = 0
         const val COL_NAME = 1
