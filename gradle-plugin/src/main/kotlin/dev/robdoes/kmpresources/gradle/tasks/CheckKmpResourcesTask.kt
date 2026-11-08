@@ -5,6 +5,7 @@ import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleChecker
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.internal.format
@@ -46,6 +47,10 @@ public abstract class CheckKmpResourcesTask : DefaultTask() {
     @get:Optional
     public abstract val platform: Property<ResourcePlatform>
 
+    /** Root directory of the build (location of `.kmpresourcesignore`). */
+    @get:Internal
+    public abstract val rootDir: DirectoryProperty
+
     @TaskAction
     public fun check() {
         val module = ModulePath.parse(modulePath.get())
@@ -58,7 +63,7 @@ public abstract class CheckKmpResourcesTask : DefaultTask() {
         if (module !in catalog.modules) return
 
         val directory = moduleDir.get().asFile
-        val problems = ModuleChecker(catalog, catalogFiles)
+        val problems = ModuleChecker(catalog, catalogFiles, IgnoreSupport(rootDir.get().asFile))
             .moduleProblems(module, directory, platform.orNull ?: PlatformDetection.fromDisk(directory))
         val warnings = problems.filter { it.severity == CatalogProblem.Severity.WARNING }
         if (warnings.isNotEmpty()) logger.warn("KMP Resources warnings for {}:\n{}", module, warnings.format())

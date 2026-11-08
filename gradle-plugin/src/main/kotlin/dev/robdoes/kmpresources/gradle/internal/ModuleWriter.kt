@@ -41,6 +41,7 @@ internal data class ModuleWriteReport(
  * @property backupDir directory for backups of overwritten or deleted files (a timestamped sub directory is used).
  * @property overwriteModified overwrite generated files that were edited by hand.
  * @property adoptExisting take over a single hand-written string file per directory (only used by the import).
+ * @property ignore `.kmpresourcesignore` rules; ignored files are never touched and do not count as string files.
  */
 internal class ModuleWriter(
     private val moduleDir: File,
@@ -50,6 +51,7 @@ internal class ModuleWriter(
     private val backupDir: File,
     private val overwriteModified: Boolean = false,
     private val adoptExisting: Boolean = false,
+    private val ignore: IgnoreSupport? = null,
 ) {
 
     fun apply(plan: ModuleGenerationPlan): ModuleWriteReport {
@@ -61,7 +63,16 @@ internal class ModuleWriter(
 
         for (planned in plan.files) {
             val dir = File(moduleDir, planned.relativeDir)
-            val existing = xmlFiles(dir).map { ExistingXmlFile(it.name, it.readText()) }
+            val (ignoredFiles, managedFiles) = xmlFiles(dir).partition { ignore?.isIgnored(it) == true }
+            val duplicates = duplicatesWithIgnored(planned.elements, ignoredFiles)
+            if (duplicates.isNotEmpty()) {
+                skipped += "${relative(dir)}: ${duplicates.joinToString()} also exist in ignored file(s) " +
+                    "${ignoredFiles.joinToString { it.name }} (${dev.robdoes.kmpresources.core.ignore.IgnoreRules.FILE_NAME}); " +
+                    "the directory is not generated to avoid duplicate resources"
+                targeted += managedFiles
+                continue
+            }
+            val existing = managedFiles.map { ExistingXmlFile(it.name, it.readText()) }
             when (val decision = XmlTargetResolver.resolve(existing, platform, defaultFileName, adoptExisting)) {
                 is TargetDecision.Create -> {
                     val file = File(dir, decision.fileName)
@@ -98,7 +109,7 @@ internal class ModuleWriter(
 
         // Generated files that the catalog no longer produces (removed locale, module removed from an entry, …).
         for (file in generatedFiles()) {
-            if (file in targeted) continue
+            if (file in targeted || ignore?.isIgnored(file) == true) continue
             val content = runCatching { ResourceXml.read(file.readText(), platform) }.getOrNull()
             if (content == null || (content.isModifiedSinceGeneration && !overwriteModified)) {
                 skipped += "${relative(file)} is no longer produced by the catalog but was edited by hand; delete it manually."
@@ -118,6 +129,15 @@ internal class ModuleWriter(
             .flatMap { resDir -> resDir.listFiles { f -> f.isDirectory && f.name.startsWith(ResourcePlatform.VALUES) }.orEmpty().toList() }
             .flatMap(::xmlFiles)
             .filter { ResourceXml.readMarker(it.readText()) != null }
+
+    /** Names of planned elements that also exist (same type) in one of [ignoredFiles]. */
+    private fun duplicatesWithIgnored(planned: List<dev.robdoes.kmpresources.core.xml.XmlResourceElement>, ignoredFiles: List<File>): List<String> {
+        if (ignoredFiles.isEmpty()) return emptyList()
+        val ignoredKeys = ignoredFiles.flatMap { file ->
+            runCatching { ResourceXml.read(file.readText(), platform).elements }.getOrDefault(emptyList())
+        }.map { it.type to it.name.replace('.', '_') }.toSet()
+        return planned.filter { (it.type to it.name.replace('.', '_')) in ignoredKeys }.map { it.name }.sorted()
+    }
 
     private fun xmlFiles(dir: File): List<File> =
         dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty().sortedBy { it.name }

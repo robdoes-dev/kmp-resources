@@ -10,6 +10,7 @@ import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -67,6 +68,10 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
     @get:Option(option = "overwrite-catalog", description = "Replace an existing catalog file")
     public abstract val overwriteCatalog: Property<Boolean>
 
+    /** Root directory of the build (location of `.kmpresourcesignore`). */
+    @get:Internal
+    public abstract val rootDir: DirectoryProperty
+
     /** Directory for the report and backups (`build/kmpResources`). */
     @get:Internal
     public abstract val workDir: DirectoryProperty
@@ -80,14 +85,16 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
                 "  ./gradlew kmpResourcesImport --default-locale=en-US",
         )
         val catalogFiles = CatalogFiles(catalogFile.get().asFile)
-        val sources = scanSources()
+        val ignore = IgnoreSupport(rootDir.get().asFile)
+        val (ignoredSources, sources) = scanSources().partition { ignore.isIgnored(sourceFile(modules.get(), it)) }
+        val ignoredLines = ignoredSources.map { "${it.displayPath} (${ignore.ruleFor(sourceFile(modules.get(), it))})" }
         val mixedPlatform = sources.groupBy { it.module }.filterValues { list -> list.map { it.platform }.distinct().size > 1 }.keys
         val result = XmlImporter.import(sources.filter { it.module !in mixedPlatform }, locale)
         val extraBlocking = mixedPlatform.map {
             "$it has string resources in both composeResources and res directories; this is not supported yet, the module was not imported"
         } + mixedFiles(sources)
 
-        val report = renderReport(result, sources, extraBlocking)
+        val report = renderReport(result, sources, extraBlocking, ignoredLines)
         val reportFile = workDir.get().asFile.resolve("import-report.md").apply { parentFile.mkdirs(); writeText(report) }
         logger.lifecycle(report)
         logger.lifecycle("Report written to {}", reportFile)
@@ -171,6 +178,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
                 defaultFileName = result.catalog.settings.defaultFileName,
                 backupDir = backupRoot.resolve("regenerated${module.value.replace(':', '/')}"),
                 adoptExisting = true,
+                ignore = IgnoreSupport(rootDir.get().asFile),
             ).apply(ResourceGenerator.plan(result.catalog, module, platform, moduleSourceSets.getValue(module)))
             report.skipped.forEach { logger.warn("KMP Resources: {}: {}", module, it) }
             logger.lifecycle("KMP Resources: {} – {} file(s) taken over", module, report.written.size + report.unchanged.size)
@@ -181,7 +189,12 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
     private fun sourceFile(moduleDirs: Map<String, String>, source: ImportSource): File =
         File(moduleDirs.getValue(source.module.value), "${source.platform.valuesDir(source.sourceSet, source.folder)}/${source.fileName}")
 
-    private fun renderReport(result: ImportResult, sources: List<ImportSource>, extraBlocking: List<String>): String = buildString {
+    private fun renderReport(
+        result: ImportResult,
+        sources: List<ImportSource>,
+        extraBlocking: List<String>,
+        ignored: List<String>,
+    ): String = buildString {
         val report = result.report
         val catalog = result.catalog
         appendLine("# KMP Resources import report")
@@ -203,6 +216,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
             "Old escapes – \\' or \\\" in Compose files is shown literally in the app; imported unchanged, fix the text in the catalog",
             report.legacyEscapes,
         )
+        section("Ignored via ${dev.robdoes.kmpresources.core.ignore.IgnoreRules.FILE_NAME} – never imported or touched", ignored)
         section("Not imported", report.skipped)
         if (report.blocking.isEmpty() && extraBlocking.isEmpty()) appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
     }

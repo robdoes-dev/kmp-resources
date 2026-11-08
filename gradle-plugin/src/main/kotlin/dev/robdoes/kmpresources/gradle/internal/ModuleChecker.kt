@@ -29,7 +29,11 @@ internal data class CheckResult(
  * Checks the catalog and the generated files of modules. Shared by `checkKmpResources` (one module) and
  * `kmpResourcesCheck` (all modules, one report).
  */
-internal class ModuleChecker(private val catalog: Catalog, private val catalogFiles: CatalogFiles) {
+internal class ModuleChecker(
+    private val catalog: Catalog,
+    private val catalogFiles: CatalogFiles,
+    private val ignore: IgnoreSupport? = null,
+) {
 
     private val validation: List<CatalogProblem> =
         CatalogValidator(catalogFiles.fileNames).validate(catalog, ValidationContext(layout = catalogFiles.layout))
@@ -43,8 +47,11 @@ internal class ModuleChecker(private val catalog: Catalog, private val catalogFi
      */
     fun moduleProblems(module: ModulePath, moduleDir: File, platform: ResourcePlatform?): List<CatalogProblem> {
         val scoped = validation.filter { module in it.modules }
-        val files = if (platform != null) fileProblems(module, moduleDir, platform) else emptyList()
-        return scoped + files
+        if (platform == null) return scoped
+        val ignoredConflicts = ignore?.let {
+            dev.robdoes.kmpresources.core.ignore.IgnoredResources.conflicts(catalog, it.ignoredResources(module, moduleDir, platform), catalogFiles.baseFile.name)
+        }.orEmpty()
+        return scoped + ignoredConflicts + fileProblems(module, moduleDir, platform)
     }
 
     /** Checks all [modules] (path → directory) that the catalog references. */
@@ -69,6 +76,7 @@ internal class ModuleChecker(private val catalog: Catalog, private val catalogFi
         return plan.files.mapNotNull { planned ->
             val dir = File(moduleDir, planned.relativeDir)
             val generated = dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty()
+                .filter { ignore?.isIgnored(it) != true }
                 .firstOrNull { ResourceXml.readMarker(it.readText()) != null }
             val path = "$module/${planned.relativeDir}"
             if (generated == null) {

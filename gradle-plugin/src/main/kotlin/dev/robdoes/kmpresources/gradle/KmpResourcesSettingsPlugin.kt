@@ -10,6 +10,7 @@ import dev.robdoes.kmpresources.gradle.tasks.GenerateKmpResourcesTask
 import dev.robdoes.kmpresources.gradle.tasks.ImportKmpResourcesTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.Directory
 import org.gradle.api.initialization.ProjectDescriptor
 import org.gradle.api.initialization.Settings
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,6 +34,8 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             generateOnBuild.convention(true)
         }
 
+        val rootDir = settings.layout.settingsDirectory
+
         // Project paths and directories are known from the settings; used by root tasks without touching other projects.
         val projectDirs = linkedMapOf<String, String>()
         settings.gradle.settingsEvaluated {
@@ -40,8 +43,8 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         }
 
         settings.gradle.lifecycle.beforeProject { project ->
-            configureModule(project, extension)
-            if (project.path == ":") configureRoot(project, extension, projectDirs)
+            configureModule(project, extension, rootDir)
+            if (project.path == ":") configureRoot(project, extension, projectDirs, rootDir)
         }
     }
 
@@ -50,7 +53,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         descriptor.children.sortedBy { it.path }.forEach { collect(it, into) }
     }
 
-    private fun configureModule(project: Project, extension: KmpResourcesExtension) {
+    private fun configureModule(project: Project, extension: KmpResourcesExtension, rootDir: Directory) {
         // Plugins may be applied in any order; remember what was applied and decide lazily (after configuration).
         val hasCompose = AtomicBoolean(false)
         val hasAndroid = AtomicBoolean(false)
@@ -73,6 +76,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.platform.set(platform)
             task.overwriteModified.set(project.providers.gradleProperty("kmpResources.overwriteModified").map(String::toBoolean).orElse(false))
             task.backupRoot.set(project.layout.buildDirectory.dir("kmpResources/backup"))
+            task.rootDir.set(rootDir)
         }
 
         project.tasks.register(SYNC_TASK) { task ->
@@ -92,6 +96,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.group = GROUP
             task.description = "Fails if this module's string resources do not match the KMP Resources catalog."
             task.catalogFile.set(extension.catalogFile)
+            task.rootDir.set(rootDir)
             task.modulePath.set(project.path)
             task.moduleDir.set(project.layout.projectDirectory)
             task.platform.set(platform)
@@ -108,7 +113,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         }
     }
 
-    private fun configureRoot(project: Project, extension: KmpResourcesExtension, projectDirs: Map<String, String>) {
+    private fun configureRoot(project: Project, extension: KmpResourcesExtension, projectDirs: Map<String, String>, rootDir: Directory) {
         val requestedModules: List<String> = project.providers.gradleProperty("mod").orNull
             ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?.map { if (it.startsWith(":")) it else ":$it" }
@@ -123,6 +128,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.group = GROUP
             task.description = "Checks the catalog and all modules and prints one report."
             task.catalogFile.set(extension.catalogFile)
+            task.rootDir.set(rootDir)
             task.modules.set(project.provider { projectDirs })
         }
         project.tasks.register("kmpResourcesImport", ImportKmpResourcesTask::class.java) { task ->
@@ -133,6 +139,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.applyImport.convention(false)
             task.overwriteCatalog.convention(false)
             task.workDir.set(project.layout.buildDirectory.dir("kmpResources"))
+            task.rootDir.set(rootDir)
         }
         registerLayoutTask(project, extension, "kmpResourcesSplit", CatalogLayout.SPLIT, "Splits the catalog into one file per locale.")
         registerLayoutTask(project, extension, "kmpResourcesMerge", CatalogLayout.INLINE, "Merges all locale files back into the base catalog file.")

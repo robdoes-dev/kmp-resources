@@ -6,6 +6,7 @@ import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.internal.format
@@ -52,6 +53,10 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     /** Overwrite generated files that were edited by hand (`-PkmpResources.overwriteModified=true`). */
     @get:Input
     public abstract val overwriteModified: Property<Boolean>
+
+    /** Root directory of the build (location of `.kmpresourcesignore`). */
+    @get:Internal
+    public abstract val rootDir: DirectoryProperty
 
     /** Root of the backup directory (`build/kmpResources/backup`). */
     @get:Internal
@@ -104,6 +109,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             defaultFileName = catalog.settings.defaultFileName,
             backupDir = backupDir,
             overwriteModified = overwriteModified.get(),
+            ignore = IgnoreSupport(rootDir.get().asFile),
         ).apply(plan)
 
         report.written.forEach { logger.lifecycle("KMP Resources: wrote {}{}", module.pathPrefix(), it) }

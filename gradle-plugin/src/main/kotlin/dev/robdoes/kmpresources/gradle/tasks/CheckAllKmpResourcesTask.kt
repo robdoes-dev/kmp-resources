@@ -3,12 +3,14 @@ package dev.robdoes.kmpresources.gradle.tasks
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleChecker
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.internal.format
 import dev.robdoes.kmpresources.gradle.internal.render
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.tasks.Input
@@ -33,6 +35,10 @@ public abstract class CheckAllKmpResourcesTask : DefaultTask() {
     @get:Input
     public abstract val modules: MapProperty<String, String>
 
+    /** Root directory of the build (location of `.kmpresourcesignore`). */
+    @get:Internal
+    public abstract val rootDir: DirectoryProperty
+
     @TaskAction
     public fun checkAll() {
         val catalogFiles = CatalogFiles(catalogFile.get().asFile)
@@ -45,7 +51,7 @@ public abstract class CheckAllKmpResourcesTask : DefaultTask() {
             is CatalogParseResult.Failure -> throw GradleException("KMP Resources catalog is invalid:\n${result.problems.format()}")
         }
         val moduleDirs = modules.get().entries.associate { (path, dir) -> ModulePath.parse(path) to File(dir) }
-        val result = ModuleChecker(catalog, catalogFiles).checkAll(moduleDirs) { _, dir -> PlatformDetection.fromDisk(dir) }
+        val result = ModuleChecker(catalog, catalogFiles, IgnoreSupport(rootDir.get().asFile)).checkAll(moduleDirs) { _, dir -> PlatformDetection.fromDisk(dir) }
         val report = result.render()
         if (result.hasErrors) throw GradleException(report)
         logger.lifecycle(report)
