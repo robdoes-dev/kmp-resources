@@ -16,6 +16,7 @@ internal enum class CatalogFilter(val messageKey: String) {
     DUPLICATES("catalog.filter.duplicates"),
     MISSING_TRANSLATIONS("catalog.filter.missing"),
     UNUSED("catalog.filter.unused"),
+    IGNORED("catalog.filter.ignored"),
     ;
 
     /** Filters that show groups of related entries next to each other. */
@@ -23,7 +24,15 @@ internal enum class CatalogFilter(val messageKey: String) {
 }
 
 /** Status shown in the first column; ordered by importance for sorting. */
-internal enum class RowStatus { ERROR, CLASH, WARNING, DUPLICATE, OK }
+internal enum class RowStatus { ERROR, CLASH, WARNING, DUPLICATE, OK, IGNORED }
+
+/**
+ * Where a read-only row comes from: string resources in files excluded by `.kmpresourcesignore`.
+ *
+ * @property files source files relative to the project root (one per locale folder).
+ * @property rule the `.kmpresourcesignore` pattern that excluded them.
+ */
+internal data class IgnoredSource(val files: List<String>, val rule: String)
 
 /**
  * One table row: an entry plus everything renderers and the detail view need.
@@ -31,6 +40,7 @@ internal enum class RowStatus { ERROR, CLASH, WARNING, DUPLICATE, OK }
  * @property clashVariants other entries with the same name but different values (name clash).
  * @property duplicateEntries other entries with a different name but the same default value.
  * @property unused whether no `Res.*` reference to this resource was found (`null` = not computed yet).
+ * @property ignored set for read-only rows from ignored files; such rows cannot be edited.
  */
 internal data class CatalogRow(
     val entry: CatalogEntry,
@@ -38,9 +48,11 @@ internal data class CatalogRow(
     val clashVariants: List<CatalogEntry>,
     val duplicateEntries: List<CatalogEntry>,
     val unused: Boolean?,
+    val ignored: IgnoredSource? = null,
 ) {
 
     val status: RowStatus = when {
+        ignored != null -> RowStatus.IGNORED
         problems.any { it.severity == CatalogProblem.Severity.ERROR } -> RowStatus.ERROR
         problems.any { it.code == Codes.NAME_CLASH } -> RowStatus.CLASH
         problems.any { it.severity == CatalogProblem.Severity.WARNING && it.code != Codes.MERGEABLE } -> RowStatus.WARNING
@@ -55,6 +67,7 @@ internal data class CatalogRow(
         CatalogFilter.DUPLICATES -> duplicateEntries.isNotEmpty()
         CatalogFilter.MISSING_TRANSLATIONS -> problems.any { it.code == Codes.MISSING_TRANSLATION }
         CatalogFilter.UNUSED -> unused == true
+        CatalogFilter.IGNORED -> ignored != null
     }
 
     fun matches(search: String): Boolean {
@@ -111,9 +124,14 @@ internal class CatalogTableModel : AbstractTableModel() {
         val localesChanged = catalog.locales != locales
         locales = catalog.locales
         defaultLocale = catalog.defaultLocale
+        val ignoredRows = ignoredRows(state)
         val byName = catalog.entries.values.groupBy { it.type to it.name }
-        val byDefaultValue = catalog.entries.values.groupBy { it.type to it.values[catalog.defaultLocale] }
-        allRows = catalog.entries.values.map { entry ->
+        // Duplicates also consider ignored resources, e.g. a hand-written "Vienna" next to the generated time zones.
+        val byDefaultValue = (catalog.entries.values + ignoredRows.map { it.entry }).groupBy { it.type to it.values[catalog.defaultLocale] }
+        allRows = ignoredRows.map { row ->
+            row.copy(duplicateEntries = row.entry.values[catalog.defaultLocale]
+                ?.let { byDefaultValue[row.entry.type to it].orEmpty() - row.entry }.orEmpty().filter { it.name != row.entry.name })
+        } + catalog.entries.values.map { entry ->
             val sameName = byName.getValue(entry.type to entry.name) - entry
             CatalogRow(
                 entry = entry,
@@ -127,6 +145,21 @@ internal class CatalogTableModel : AbstractTableModel() {
         }
         applyFilter(structureChanged = localesChanged)
     }
+
+    /** One read-only row per (module, type, name) of ignored resources, locales merged from all folders. */
+    private fun ignoredRows(state: CatalogState.Loaded): List<CatalogRow> =
+        state.ignored.groupBy { Triple(it.module, it.element.type, it.element.name) }.map { (key, resources) ->
+            val (module, type, name) = key
+            val entry = CatalogEntry(
+                id = "$IGNORED_ID_PREFIX${module.value}/$name",
+                type = type,
+                modules = listOf(module),
+                values = resources.associate { (it.locale ?: state.catalog.defaultLocale) to it.element.value },
+                name = name,
+                translatable = resources.all { it.element.translatable },
+            )
+            CatalogRow(entry, emptyList(), emptyList(), emptyList(), unused = null, ignored = IgnoredSource(resources.map { it.relativePath }.distinct().sorted(), resources.first().rule))
+        }
 
     /** Sets the result of the usage search; `null` means "not computed". */
     fun setUnused(ids: Set<String>?) {
@@ -210,6 +243,9 @@ internal class CatalogTableModel : AbstractTableModel() {
     fun isModulesColumn(column: Int): Boolean = column == FIXED_LEADING + locales.size
 
     companion object {
+        /** Prefix of the synthetic ids of read-only rows from ignored files. */
+        const val IGNORED_ID_PREFIX = "ignored:"
+
         const val COL_STATUS = 0
         const val COL_NAME = 1
         const val COL_TRANSLATABLE = 2

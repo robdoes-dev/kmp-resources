@@ -117,12 +117,12 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
 
         val actions = DefaultActionGroup(
             panelAction(message("catalog.action.add"), AllIcons.General.Add, enabled = { catalog != null }) { edit(null) },
-            panelAction(message("catalog.action.edit"), AllIcons.Actions.Edit, enabled = { table.selectedRowCount == 1 }) { edit(selectedRow()) },
-            panelAction(message("catalog.action.delete"), AllIcons.General.Remove, enabled = { table.selectedRowCount > 0 }) { deleteSelected() },
+            panelAction(message("catalog.action.edit"), AllIcons.Actions.Edit, enabled = { table.selectedRowCount == 1 && selectedRow()?.ignored == null }) { edit(selectedRow()) },
+            panelAction(message("catalog.action.delete"), AllIcons.General.Remove, enabled = { table.selectedRowCount > 0 && selectedEntries().isNotEmpty() }) { deleteSelected() },
         )
         val actionToolbar = ActionManager.getInstance().createActionToolbar("KmpResourcesCatalog", actions, true).apply { targetComponent = table }
         PopupHandler.installPopupMenu(table, actions, "KmpResourcesCatalogPopup")
-        bindKey(KeyEvent.VK_ENTER, "kmpEdit") { selectedRow()?.let(::edit) }
+        bindKey(KeyEvent.VK_ENTER, "kmpEdit") { selectedRow()?.let { if (it.ignored != null) openIgnoredSource(it) else edit(it) } }
         bindKey(KeyEvent.VK_DELETE, "kmpDelete") { deleteSelected() }
         bindKey(KeyEvent.VK_BACK_SPACE, "kmpDelete") { deleteSelected() }
 
@@ -147,6 +147,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
                 val column = table.convertColumnIndexToModel(table.columnAtPoint(e.point))
                 val row = model.rowAt(table.convertRowIndexToModel(viewRow))
                 when {
+                    row.ignored != null -> if (e.clickCount == 2) openIgnoredSource(row)
                     e.clickCount == 1 && model.isModulesColumn(column) -> chooseModules(row)
                     e.clickCount == 2 -> edit(row)
                 }
@@ -279,8 +280,19 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         }
     }
 
+    /** Selected rows that belong to the catalog (ignored rows are read-only). */
+    private fun selectedEntries() = table.selectedRows.map { model.rowAt(table.convertRowIndexToModel(it)) }.filter { it.ignored == null }.map { it.entry }
+
+    /** Opens the first source file of a read-only row from an ignored file. */
+    private fun openIgnoredSource(row: CatalogRow) {
+        val root = project.basePath ?: return
+        val path = row.ignored?.files?.firstOrNull() ?: return
+        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(java.nio.file.Path.of(root, path)) ?: return
+        OpenFileDescriptor(project, file).navigate(true)
+    }
+
     private fun deleteSelected() {
-        val entries = table.selectedRows.map { model.rowAt(table.convertRowIndexToModel(it)).entry }
+        val entries = selectedEntries()
         if (entries.isEmpty()) return
         val names = entries.take(MAX_LISTED).joinToString("\n") { "• ${it.name}  (${it.modules.joinToString()})" } +
             if (entries.size > MAX_LISTED) "\n…" else ""
@@ -364,6 +376,9 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
     private inner class GroupShadingRenderer(private val delegate: TableCellRenderer) : TableCellRenderer {
         override fun getTableCellRendererComponent(table: JTable, value: Any?, selected: Boolean, focused: Boolean, row: Int, column: Int): Component {
             val component = delegate.getTableCellRendererComponent(table, value, selected, focused, row, column)
+            val ignoredRow = model.rowAt(table.convertRowIndexToModel(row)).ignored != null
+            if (!selected) component.foreground = if (ignoredRow) UIUtil.getInactiveTextColor() else table.foreground
+            if (component is JComponent) component.toolTipText = if (ignoredRow) IGNORED_TOOLTIP else null
             if (!selected) {
                 val shaded = model.filter.isGrouped && model.groupOf(table.convertRowIndexToModel(row)) % 2 == 1
                 component.background = if (shaded) GROUP_BACKGROUND else table.background
@@ -384,6 +399,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
                 RowStatus.WARNING -> AllIcons.General.Warning
                 RowStatus.DUPLICATE -> if (markers) AllIcons.General.Information else null
                 RowStatus.OK -> null
+                RowStatus.IGNORED -> AllIcons.Diff.Lock
             }
             toolTipText = CatalogEntryHtml.render(catalogRow, model.locales, links = false)
             horizontalAlignment = CENTER
@@ -401,6 +417,8 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
 
         /** Red warning triangle for name clashes. */
         val CLASH_ICON: Icon = IconUtil.colorize(AllIcons.General.Warning, JBColor.RED)
+
+        val IGNORED_TOOLTIP: String = message("catalog.ignored.tooltip.short")
 
         /** Subtle background for every second group in grouped filters. */
         val GROUP_BACKGROUND = JBColor(0xEEF3FB, 0x2E3440)

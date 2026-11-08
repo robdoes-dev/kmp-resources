@@ -17,7 +17,11 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import dev.robdoes.kmpresources.core.ignore.IgnoreRules
+import dev.robdoes.kmpresources.core.ignore.IgnoredResources
+import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.validate.CatalogValidator
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.validate.ValidationContext
 import dev.robdoes.kmpresources.core.yaml.CatalogFileNames
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
@@ -117,34 +121,55 @@ internal class KmpCatalogService(private val project: Project, private val scope
     private fun fileNames(): CatalogFileNames =
         CatalogFileNames(catalogPath()?.fileName?.toString()?.removeSuffix(".${CatalogFileNames.EXTENSION}") ?: CatalogFileNames.DEFAULT_BASE_NAME)
 
+    /** Rules of the last reload; used to decide whether a changed XML file is an ignored one. */
+    @Volatile
+    private var ignoreRules: IgnoreRules = IgnoreRules.NONE
+
+    /** `<project>/.kmpresourcesignore` (shared with Gradle). */
+    fun ignoreFilePath(): Path? = project.basePath?.let { Path.of(it).resolve(IgnoreRules.FILE_NAME) }
+
     private fun isCatalogPath(path: String): Boolean {
         val catalog = catalogPath() ?: return false
         val candidate = Path.of(path)
-        return candidate.parent == catalog.parent && fileNames().isCatalogFile(candidate.fileName.toString())
+        if (candidate.parent == catalog.parent && fileNames().isCatalogFile(candidate.fileName.toString())) return true
+        if (candidate == ignoreFilePath()) return true
+        // Ignored resource files are shown read-only in the table, so their changes matter too.
+        val root = project.basePath?.let { Path.of(it) } ?: return false
+        return path.endsWith(".xml") && !ignoreRules.isEmpty && candidate.startsWith(root) &&
+            ignoreRules.isIgnored(root.relativize(candidate).toString())
     }
 
     private suspend fun reload() {
         val catalogPath = catalogPath() ?: return
         val fileNames = fileNames()
+        val modules = dev.robdoes.kmpresources.catalog.edit.ProjectModules.all(project)
         // Collect the texts under a read action (documents may contain unsaved edits) ...
         val snapshot = readAction {
             val baseFile = LocalFileSystem.getInstance().findFileByNioFile(catalogPath)?.takeIf { it.isValid && !it.isDirectory }
                 ?: return@readAction null
             val localeFiles = baseFile.parent.children.filter { it.isValid && fileNames.localeOf(it.name) != null }.sortedBy { it.name }
-            Snapshot(baseFile, localeFiles, text(baseFile), localeFiles.map { CatalogSource(it.name, text(it)) })
+            val rules = ignoreFilePath()?.let { LocalFileSystem.getInstance().findFileByNioFile(it) }?.takeIf { it.isValid }
+                ?.let { IgnoreRules.parse(text(it)) } ?: IgnoreRules.NONE
+            Snapshot(baseFile, localeFiles, text(baseFile), localeFiles.map { CatalogSource(it.name, text(it)) }, rules, ignoredFiles(rules, modules))
         }
         if (snapshot == null) {
             _state.value = CatalogState.Missing(catalogPath.toString())
             return
         }
+        ignoreRules = snapshot.rules
         // ... and parse / validate off the EDT and outside of the read action.
         _state.value = withContext(Dispatchers.Default) {
+            val ignored = snapshot.ignoredFiles.flatMap { file ->
+                IgnoredResources.read(file.module, file.platform, file.folder, file.relativePath, file.rule, file.text)
+            }
             when (val result = CatalogParser(fileNames).parse(CatalogSource(snapshot.baseFile.name, snapshot.baseText), snapshot.localeSources)) {
                 is CatalogParseResult.Failure -> CatalogState.Invalid(snapshot.baseFile, result.problems)
                 is CatalogParseResult.Success -> {
                     val layout = if (snapshot.localeFiles.isEmpty()) CatalogLayout.INLINE else CatalogLayout.SPLIT
-                    val problems = result.problems + CatalogValidator(fileNames).validate(result.catalog, ValidationContext(layout = layout))
-                    CatalogState.Loaded(result.catalog, problems, snapshot.baseFile, snapshot.localeFiles, layout)
+                    val problems = result.problems +
+                        CatalogValidator(fileNames).validate(result.catalog, ValidationContext(layout = layout)) +
+                        IgnoredResources.conflicts(result.catalog, ignored, snapshot.baseFile.name)
+                    CatalogState.Loaded(result.catalog, problems, snapshot.baseFile, snapshot.localeFiles, layout, ignored)
                 }
             }
         }
@@ -153,11 +178,46 @@ internal class KmpCatalogService(private val project: Project, private val scope
     private fun text(file: VirtualFile): String =
         FileDocumentManager.getInstance().getCachedDocument(file)?.text ?: VfsUtilCore.loadText(file)
 
+    /**
+     * Ignored resource files of all modules. Must be called in a read action. Only `values*` directories below
+     * `src/<sourceSet>/{composeResources,res}` are visited, so this stays cheap in large projects.
+     */
+    private fun ignoredFiles(rules: IgnoreRules, modules: List<ModulePath>): List<IgnoredFile> {
+        if (rules.isEmpty) return emptyList()
+        val root = project.basePath?.let { Path.of(it) } ?: return emptyList()
+        return modules.flatMap { module ->
+            val src = dev.robdoes.kmpresources.catalog.edit.ProjectModules.directory(project, module)?.findChild("src") ?: return@flatMap emptyList()
+            src.children.filter { it.isDirectory }.flatMap { sourceSet ->
+                ResourcePlatform.entries.flatMap { platform ->
+                    sourceSet.findChild(platform.resourceDirName)?.children.orEmpty()
+                        .filter { it.isDirectory && it.name.startsWith(ResourcePlatform.VALUES) }
+                        .flatMap { values -> values.children.filter { !it.isDirectory && it.extension == "xml" } }
+                        .mapNotNull { file ->
+                            val relative = root.relativize(Path.of(file.path)).toString().replace('\\', '/')
+                            val rule = rules.matchingRule(relative)?.takeIf { !it.negated } ?: return@mapNotNull null
+                            IgnoredFile(module, platform, file.parent.name, relative, rule.pattern, text(file))
+                        }
+                }
+            }
+        }
+    }
+
+    private class IgnoredFile(
+        val module: ModulePath,
+        val platform: ResourcePlatform,
+        val folder: String,
+        val relativePath: String,
+        val rule: String,
+        val text: String,
+    )
+
     private class Snapshot(
         val baseFile: VirtualFile,
         val localeFiles: List<VirtualFile>,
         val baseText: String,
         val localeSources: List<CatalogSource>,
+        val rules: IgnoreRules,
+        val ignoredFiles: List<IgnoredFile>,
     )
 
     override fun dispose() = Unit

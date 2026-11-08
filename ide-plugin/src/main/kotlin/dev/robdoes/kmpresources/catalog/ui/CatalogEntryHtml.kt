@@ -28,6 +28,15 @@ internal object CatalogEntryHtml {
     fun render(row: CatalogRow, locales: List<LocaleTag>, links: Boolean, includeOk: Boolean = false): String? {
         val sections = mutableListOf<String>()
 
+        row.ignored?.let { source ->
+            sections += section(
+                title = message("catalog.detail.ignored.title"),
+                color = UIUtil.getContextHelpForeground(),
+                explanation = message("catalog.detail.ignored.explanation", dev.robdoes.kmpresources.core.ignore.IgnoreRules.FILE_NAME, source.rule),
+                table = source.files.joinToString("", prefix = "<ul style='margin-left:12px'>", postfix = "</ul>") { "<li><code>${escape(it)}</code></li>" },
+            )
+        }
+
         if (row.clashVariants.isNotEmpty()) {
             sections += section(
                 title = message("catalog.detail.clash.title"),

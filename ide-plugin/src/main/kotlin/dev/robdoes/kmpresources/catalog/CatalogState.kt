@@ -1,6 +1,7 @@
 package dev.robdoes.kmpresources.catalog
 
 import com.intellij.openapi.vfs.VirtualFile
+import dev.robdoes.kmpresources.core.ignore.IgnoredResource
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
@@ -30,6 +31,7 @@ internal sealed interface CatalogState {
      * @property baseFile the base catalog file.
      * @property localeFiles locale files of a split catalog.
      * @property layout the layout the catalog is currently stored in.
+     * @property ignored string resources from files excluded by `.kmpresourcesignore` (shown read-only).
      */
     data class Loaded(
         val catalog: Catalog,
@@ -37,6 +39,7 @@ internal sealed interface CatalogState {
         val baseFile: VirtualFile,
         val localeFiles: List<VirtualFile>,
         val layout: CatalogLayout,
+        val ignored: List<IgnoredResource> = emptyList(),
     ) : CatalogState {
         /** Problems grouped by entry id for fast lookup in the table. */
         val problemsById: Map<String, List<CatalogProblem>> by lazy { problems.filter { it.key != null }.groupBy { it.key!! } }
