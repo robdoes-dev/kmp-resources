@@ -20,6 +20,9 @@ import com.intellij.psi.xml.XmlFile
 import com.intellij.psi.xml.XmlTag
 import dev.robdoes.kmpresources.core.application.service.ResourceSystemDetectionService
 import dev.robdoes.kmpresources.core.shared.ResourceKeyNormalizer
+import dev.robdoes.kmpresources.domain.model.AndroidNativeSystem
+import dev.robdoes.kmpresources.domain.model.ComposeMultiplatformSystem
+import dev.robdoes.kmpresources.domain.model.ResourceSystemProject
 import dev.robdoes.kmpresources.domain.model.ResourceType
 import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
@@ -44,7 +47,12 @@ internal object KmpResourceResolver {
      * @property type The type of the resource, defined as a `ResourceType`.
      * @property xmlTag A derived property providing the XML tag associated with the resource type.
      */
-    data class ResolvedResource(val key: String, val type: ResourceType) {
+    data class ResolvedResource(
+        val key: String,
+        val type: ResourceType,
+        /** Whether the reference is a Compose `Res.*` or an Android `R.*` accessor. */
+        val system: ResourceSystemProject = ComposeMultiplatformSystem,
+    ) {
         val xmlTag: String get() = type.xmlTag
     }
 
@@ -86,19 +94,33 @@ internal object KmpResourceResolver {
         }
 
         val text = dotQualified?.text ?: return null
+        return parseAccessor(text)
+    }
 
-        val detectionService = element.project.service<ResourceSystemDetectionService>()
-        val system = detectionService.detectSystem(element.containingFile?.originalFile?.virtualFile)
-
-        val type = ResourceType.fromKotlinAccessor(text, system) ?: return null
-
-        val prefix = system.getAccessorPrefix(type)
-        val key = text.substringAfter(prefix)
-
-        if (key.isNotBlank()) {
-            return ResolvedResource(key, type)
+    /**
+     * Parses an accessor expression: `[package.]Res.<type>.<name>` (Compose Multiplatform) or `[package.]R.<type>.<name>`
+     * (Android), with `<type>` one of `string`, `plurals`, `array`.
+     *
+     * The syntax decides the resource system, not the file location: Kotlin sources of Android modules live outside
+     * `res/`, so a path-based guess would treat every `R.string.*` as Compose. `android.R.*` refers to platform
+     * resources and is never ours.
+     */
+    fun parseAccessor(text: String): ResolvedResource? {
+        val parts = text.filterNot(Char::isWhitespace).split('.')
+        if (parts.size < 3) return null
+        val name = parts[parts.size - 1]
+        val typeName = parts[parts.size - 2]
+        val system = when (parts[parts.size - 3]) {
+            ComposeMultiplatformSystem.kotlinReferenceClass -> ComposeMultiplatformSystem
+            AndroidNativeSystem.kotlinReferenceClass -> AndroidNativeSystem
+            else -> return null
         }
-        return null
+        // Exactly `android.R.<type>.<name>`; an app package that merely ends in `android` (`demo.android.R`) is ours.
+        if (system == AndroidNativeSystem && parts.size == 4 && parts[0] == "android") return null
+        val type = ResourceType.entries.firstOrNull { system.getAccessorPrefix(it).removeSuffix(".").substringAfterLast('.') == typeName }
+            ?: return null
+        if (name.isEmpty() || !name.all { it.isLetterOrDigit() || it == '_' }) return null
+        return ResolvedResource(name, type, system)
     }
 
     /**

@@ -23,6 +23,7 @@ import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle
 import dev.robdoes.kmpresources.core.infrastructure.resolver.KmpResourceResolver
 import dev.robdoes.kmpresources.core.model.ResourceType
+import dev.robdoes.kmpresources.domain.model.ComposeMultiplatformSystem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.kotlin.psi.KtFile
@@ -65,7 +66,8 @@ internal class KmpCreateResourceIntention : PsiElementBaseIntentionAction(), Pri
         val ktFile = element.containingFile as? KtFile
         val module = ProjectModules.moduleOf(project, ktFile?.originalFile?.virtualFile)
         val filePointer = ktFile?.let { SmartPointerManager.getInstance(project).createSmartPsiElementPointer(it) }
-        val basePackage = ktFile?.let(::baseResourcePackage)
+        // Compose accessors are extension properties and need an import; Android R fields do not.
+        val basePackage = ktFile?.takeIf { resolved.system == ComposeMultiplatformSystem }?.let(::baseResourcePackage)
 
         val service = KmpCatalogService.getInstance(project)
         service.launch(service) {

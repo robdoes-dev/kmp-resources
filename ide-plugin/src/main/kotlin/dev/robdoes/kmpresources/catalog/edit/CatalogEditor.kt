@@ -11,11 +11,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
-import com.intellij.psi.PsiManager
-import com.intellij.psi.SmartPointerManager
-import com.intellij.psi.SmartPsiElementPointer
 import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.search.PsiSearchHelper
 import dev.robdoes.kmpresources.catalog.CatalogState
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
@@ -24,12 +20,8 @@ import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.yaml.CatalogFileNames
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter
-import dev.robdoes.kmpresources.ide.refactoring.KotlinImportUpdater
-import dev.robdoes.kmpresources.ide.refactoring.KotlinUsageUpdater
+import dev.robdoes.kmpresources.ide.refactoring.ResourceReferences
 import dev.robdoes.kmpresources.settings.KmpResourcesSettings
-import org.jetbrains.kotlin.idea.KotlinFileType
-import org.jetbrains.kotlin.psi.KtFile
-import org.jetbrains.kotlin.psi.KtPsiFactory
 
 /** A change to the catalog made in the IDE. */
 internal sealed interface CatalogEdit {
@@ -66,8 +58,14 @@ internal sealed interface EditResult {
  */
 internal class CatalogEditor(
     private val project: Project,
-    /** Where to look for code references of the given modules; replaceable in tests. */
-    private val referenceScope: (Project, Collection<ModulePath>) -> GlobalSearchScope = ProjectModules::scope,
+    /**
+     * Where to look for Kotlin references to a renamed entry: the whole project, because modules that depend on the
+     * entry's modules use its accessors too. Each candidate is resolved and only renamed if it belongs to the entry.
+     * Replaceable in tests.
+     */
+    private val referenceScope: (Project, Collection<ModulePath>) -> GlobalSearchScope = { p, _ -> GlobalSearchScope.projectScope(p) },
+    /** Where to look for Android XML references (`@string/…`) to a renamed entry: its modules. Replaceable in tests. */
+    private val xmlReferenceScope: (Project, Collection<ModulePath>) -> GlobalSearchScope = ProjectModules::scope,
 ) {
 
     suspend fun apply(edit: CatalogEdit): EditResult {
@@ -79,30 +77,22 @@ internal class CatalogEditor(
         val files = CatalogWriter(fileNames).write(updated)
 
         val rename = (edit as? CatalogEdit.Upsert)?.takeIf { it.old != null && it.old.name != it.new.name }
-        val references = rename?.let { findReferencingFiles(it.old!!) }.orEmpty()
+        val references = rename?.let { findReferences(it.old!!) }.orEmpty()
 
         val affected = affectedModules(edit)
+        var renamed = 0
         writeCommandAction(project, edit.commandName) {
             val documents = PsiDocumentManager.getInstance(project)
             documents.commitAllDocuments()
             val catalogFiles = writeCatalogFiles(state, fileNames, files)
             registerResyncOnUndo(catalogFiles, affected)
-            if (rename != null) {
-                val factory = KtPsiFactory(project)
-                val old = rename.old!!
-                val oldAccessor = old.name.replace('.', '_')
-                val newAccessor = rename.new.name.replace('.', '_')
-                references.mapNotNull { it.element }.forEach { ktFile ->
-                    KotlinUsageUpdater.updateUsages(ktFile, factory, old.type.xmlTag, oldAccessor, newAccessor)
-                    KotlinImportUpdater.updateImports(ktFile, factory, oldAccessor, newAccessor)
-                }
-            }
+            if (rename != null) renamed = ResourceReferences.rename(project, references, rename.old!!, rename.new.name)
             documents.commitAllDocuments()
         }
 
         KmpCatalogService.getInstance(project).requestReload()
         if (KmpResourcesSettings.getInstance().state.autoSyncAfterSave) GradleResourceSync.sync(project, affected)
-        return EditResult.Applied(affected, references.size)
+        return EditResult.Applied(affected, renamed)
     }
 
     /**
@@ -154,20 +144,9 @@ internal class CatalogEditor(
         is CatalogEdit.Delete -> edit.entries.flatMap { it.modules }
     }.distinct().sorted()
 
-    /** Kotlin files in the old modules that mention the old accessor (candidates; the updater checks exact references). */
-    private suspend fun findReferencingFiles(old: CatalogEntry): List<SmartPsiElementPointer<KtFile>> = smartReadAction(project) {
-        val accessor = old.name.replace('.', '_')
-        val psiManager = PsiManager.getInstance(project)
-        val pointers = SmartPointerManager.getInstance(project)
-        val result = mutableListOf<SmartPsiElementPointer<KtFile>>()
-        PsiSearchHelper.getInstance(project).processAllFilesWithWord(accessor, referenceScope(project, old.modules), { psiFile ->
-            // Generated accessors (build/generated/...) are rewritten by the next Gradle run, never by us.
-            if (psiFile.fileType == KotlinFileType.INSTANCE && !ProjectModules.isGenerated(project, psiFile.virtualFile)) {
-                (psiManager.findFile(psiFile.virtualFile) as? KtFile)?.let { result += pointers.createSmartPsiElementPointer(it) }
-            }
-            true
-        }, true)
-        result
+    /** Code and XML references to [old] (see [ResourceReferences.find]), resolved before the write command. */
+    private suspend fun findReferences(old: CatalogEntry): List<ResourceReferences.Reference> = smartReadAction(project) {
+        ResourceReferences.find(project, old, referenceScope(project, old.modules), xmlReferenceScope(project, old.modules))
     }
 
     /**
