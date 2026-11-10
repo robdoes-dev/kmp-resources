@@ -1,0 +1,43 @@
+# Settings
+
+**Settings → Tools → KMP Resources**
+
+![The KMP Resources settings page](../assets/screenshots/settings.png)
+
+## Project
+
+| Setting | Description |
+|---|---|
+| Catalog file | Path of the catalog relative to the project root. Empty = `kmp-resources.yml`. Must match `kmpResources.catalogFile` in `settings.gradle.kts` if you changed it there. Stored in `.idea/kmpResources.xml`, so it can be shared via VCS. |
+
+Layout, split threshold and the file name for new resource files are **team settings stored in the catalog itself**
+([`settings:` block](../catalog/format.md#settings)), so Gradle and every IDE agree.
+
+## Ignored Files (.kmpresourcesignore)
+
+An editor for the project's [`.kmpresourcesignore`](../ignore-files.md), plus a link to open the file. Applying the
+settings writes the file (undoable) and saves it to disk, so Gradle sees the change immediately. The catalog view
+reloads right away.
+
+## Editing
+
+These are personal preferences (per developer, for all projects).
+
+| Setting | Default | Description |
+|---|---|---|
+| Regenerate affected modules after saving | on | After every change in the IDE, run `kmpResourcesSync -Pmod=<affected modules>` in the background. When off, a notification reminds you to sync. |
+| Ask before discarding unsaved changes in edit dialogs | on | Confirmation when closing the edit dialog with changes. |
+| Mark name clashes and duplicate values in the table | on | Show the clash and duplicate icons in the status column. |
+
+## Code
+
+| Setting | Default | Description |
+|---|---|---|
+| Show all translations in the quick documentation | on | *Reserved for an upcoming version – currently the popup always shows all translations.* |
+| Fold `Res.string.*` references to their text | off | *Planned – no effect yet.* |
+| Preview locale | empty | *Planned – locale for folding and previews.* |
+
+## Configured in the IDE
+
+Shortcuts, inspection severities and notification styles are configured with the IDE's own settings; the page links
+to **Keymap**, **Inspections** and **Notifications** (group *KMP Resources*: balloon, log only or off).

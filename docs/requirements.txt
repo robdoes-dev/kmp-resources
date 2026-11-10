@@ -1,0 +1,2 @@
+# Python dependencies for building the documentation (`pip install -r docs/requirements.txt`, then `mkdocs serve`).
+mkdocs-material>=9.5,<10
