@@ -5,6 +5,9 @@ import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.psi.PsiElementVisitor
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle
 import dev.robdoes.kmpresources.core.infrastructure.resolver.KmpResourceResolver
+import dev.robdoes.kmpresources.catalog.CatalogLookup
+import dev.robdoes.kmpresources.catalog.edit.ProjectModules
+import dev.robdoes.kmpresources.core.model.ResourceValue
 import dev.robdoes.kmpresources.domain.model.ResourceType
 import org.jetbrains.kotlin.psi.KtCallExpression
 import org.jetbrains.kotlin.psi.KtVisitorVoid
@@ -48,21 +51,7 @@ internal class KmpFormatInspection : LocalInspectionTool() {
                 val resourceArg = valueArguments[0].getArgumentExpression() ?: return
 
                 val resolved = KmpResourceResolver.resolveReference(resourceArg) ?: return
-                val tags = KmpResourceResolver.findXmlTags(expression.project, resolved)
-                if (tags.isEmpty()) return
-
-                val xmlTag = tags.first()
-
-                val expectedArgsCount = if (resolved.type == ResourceType.Plural) {
-                    val items = xmlTag.findSubTags("item")
-                    if (items.isEmpty()) {
-                        0
-                    } else {
-                        items.maxOf { FormatArgumentAnalyzer.countRequiredArguments(it.value.text) }
-                    }
-                } else {
-                    FormatArgumentAnalyzer.countRequiredArguments(xmlTag.value.text)
-                }
+                val expectedArgsCount = expectedArguments(expression, resolved) ?: return
 
                 val providedArgsCount = if (functionName == "pluralStringResource") {
                     valueArguments.size - 2
@@ -83,6 +72,36 @@ internal class KmpFormatInspection : LocalInspectionTool() {
                     holder.registerProblem(callee, message)
                 }
             }
+        }
+    }
+
+    /**
+     * The number of format arguments the resource expects, or `null` if it is unknown.
+     *
+     * With a catalog this is a map lookup in the published catalog state (cheap on every keystroke, also in very large
+     * projects). Only without a catalog, for names from files excluded by `.kmpresourcesignore` or for names the
+     * catalog does not know, the XML definitions are read.
+     */
+    private fun expectedArguments(expression: KtCallExpression, resolved: KmpResourceResolver.ResolvedResource): Int? {
+        val project = expression.project
+        val state = CatalogLookup.loaded(project)
+        if (state != null && !CatalogLookup.isIgnored(state, resolved.key, resolved.xmlTag)) {
+            val module = ProjectModules.moduleOf(project, expression.containingFile?.originalFile?.virtualFile)
+            val entry = CatalogLookup.find(state, resolved.key, resolved.xmlTag, module)
+            // Names the catalog does not know (resources outside the catalog) fall back to their XML definition.
+            if (entry != null) {
+                return when (val value = entry.values[state.catalog.defaultLocale] ?: return null) {
+                    is ResourceValue.Text -> FormatArgumentAnalyzer.countRequiredArguments(value.text)
+                    is ResourceValue.Plural -> value.forms.values.maxOfOrNull(FormatArgumentAnalyzer::countRequiredArguments) ?: 0
+                    is ResourceValue.StringArray -> null
+                }
+            }
+        }
+        val xmlTag = KmpResourceResolver.findXmlTags(project, resolved).firstOrNull() ?: return null
+        return if (resolved.type == ResourceType.Plural) {
+            xmlTag.findSubTags("item").maxOfOrNull { FormatArgumentAnalyzer.countRequiredArguments(it.value.text) } ?: 0
+        } else {
+            FormatArgumentAnalyzer.countRequiredArguments(xmlTag.value.text)
         }
     }
 }
