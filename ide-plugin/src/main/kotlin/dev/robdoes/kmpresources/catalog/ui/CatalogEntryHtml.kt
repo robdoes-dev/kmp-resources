@@ -79,7 +79,7 @@ internal object CatalogEntryHtml {
             append("<html><body style='padding:4px'>")
             sections.forEach { append(it) }
             append("<p style='color:${hex(UIUtil.getContextHelpForeground())}'>")
-                .append(escape(message("catalog.tooltip.id", row.entry.id)))
+                .append(escape(message("catalog.tooltip.id", row.entry.id.removePrefix(CatalogTableModel.IGNORED_ID_PREFIX))))
                 .append(" · ").append(escape(row.entry.modules.joinToString()))
                 .append("</p></body></html>")
         }
