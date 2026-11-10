@@ -38,7 +38,8 @@
                 key="settings.display.name"
                 bundle="messages.KmpResourcesBundle"/>
         <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
-        <gotoDeclarationHandler implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
+        <!-- first: Android Studio's own Compose resources handler would otherwise win and offer the generated XML -->
+        <gotoDeclarationHandler order="first" implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
         <lang.foldingBuilder language="kotlin" implementationClass="dev.robdoes.kmpresources.ide.folding.ResourceFoldingBuilder"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.CatalogFileNotificationProvider"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.GeneratedXmlNotificationProvider"/>

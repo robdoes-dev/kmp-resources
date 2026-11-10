@@ -1,14 +1,11 @@
 <html lang="en">
 <body>
-Creates a missing Compose Multiplatform resource directly from a Kotlin reference.
+Creates a missing resource in the KMP Resources catalog directly from a Kotlin reference.
 <p>
-    When you type a reference to a resource that doesn't exist yet (e.g., <code>Res.string.my_new_key</code>),
-    this quick fix allows you to generate the corresponding XML tag on the fly.
-</p>
-<p>
-    The quick fix prompts you for the default value and safely appends the new resource
-    to the <code>strings.xml</code> of your <b>current module</b>. Finally, it triggers a background Gradle Sync
-    to generate the required Kotlin accessors, ensuring a seamless workflow.
+    When you reference a resource that does not exist yet (e.g. <code>Res.string.my_new_key</code> or
+    <code>R.string.my_new_key</code>), this quick fix opens the entry dialog with the name, type and current module
+    filled in. You enter the texts for all locales; the entry is saved to the catalog and the module's
+    <code>strings.xml</code> is regenerated in the background, so the reference resolves right away.
 </p>
 </body>
 </html>
