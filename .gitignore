@@ -7,3 +7,7 @@
 build
 /export_plugin.py
 /plugin_export.txt
+
+# Screenshot workspace: raw IDE captures, shot list and rendered output (see tools/screenshots)
+/screenshots/
+/site/
