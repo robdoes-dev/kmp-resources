@@ -30,6 +30,15 @@ internal object ProjectModules {
             .sorted()
     }
 
+    /**
+     * The modules that can hold resources, for module choosers: those with a `src` directory. Pure container projects
+     * (the root project or `:feature` that only groups `:feature:timer`) have no sources and are left out.
+     */
+    suspend fun resourceModules(project: Project): List<ModulePath> {
+        val modules = all(project)
+        return readAction { modules.filter { directory(project, it)?.findChild("src")?.isDirectory == true } }
+    }
+
     /** Directory of [module] (`<root>/feature/timer` for `:feature:timer`), or `null` if it does not exist. */
     fun directory(project: Project, module: ModulePath): VirtualFile? {
         val root = project.basePath ?: return null

@@ -323,7 +323,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         val current = catalog ?: return
         val preselected = row?.entry?.modules ?: selectedRow()?.entry?.modules.orEmpty()
         service.launch(parent) {
-            val modules = ProjectModules.all(project)
+            val modules = ProjectModules.resourceModules(project)
             withContext(Dispatchers.EDT) {
                 val dialog = CatalogEntryDialog(project, current, row?.entry, modules, preselected)
                 if (dialog.showAndGet()) dialog.result?.let { save(CatalogEdit.Upsert(row?.entry, it)) }
@@ -334,7 +334,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
     /** Opens the module chooser for [row] and saves the new assignment. */
     private fun chooseModules(row: CatalogRow) {
         service.launch(parent) {
-            val modules = ProjectModules.all(project)
+            val modules = ProjectModules.resourceModules(project)
             withContext(Dispatchers.EDT) {
                 val chooser = ModuleChooserDialog(project, modules, row.entry.modules, row.entry.name)
                 if (chooser.showAndGet() && chooser.result != row.entry.modules) {

@@ -71,7 +71,7 @@ internal class KmpCreateResourceIntention : PsiElementBaseIntentionAction(), Pri
 
         val service = KmpCatalogService.getInstance(project)
         service.launch(service) {
-            val modules = ProjectModules.all(project)
+            val modules = ProjectModules.resourceModules(project)
             val entry = withContext(Dispatchers.EDT) {
                 val dialog = CatalogEntryDialog(
                     project, state.catalog, original = null, availableModules = modules, preselectedModules = listOfNotNull(module),
