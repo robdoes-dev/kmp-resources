@@ -101,6 +101,13 @@
             <add-to-group group-id="MainToolbarRight" anchor="last"/>
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </group>
+
+        <action
+                id="dev.robdoes.kmpresources.ToggleIgnore"
+                class="dev.robdoes.kmpresources.catalog.ignore.ToggleIgnoreAction"
+                icon="AllIcons.Diff.Lock">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
     </actions>
 
     <extensions defaultExtensionNs="org.jetbrains.kotlin">

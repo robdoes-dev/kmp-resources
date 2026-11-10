@@ -1,12 +1,12 @@
 # Code insight
 
-The plugin understands references to the generated Compose Multiplatform accessors in Kotlin code:
-`Res.string.x`, `Res.plurals.x` and `Res.array.x`.
+The plugin understands resource references in Kotlin code, recognised by their syntax:
 
-!!! note "Android `R.string.*`"
-    Navigation, quick documentation, the create intention and the rename currently handle `Res.*` references only.
-    Android `R.string.*` references count as usages for the *Unused keys* filter, but are not yet navigated or
-    renamed. Full support for `R.*` is on the [roadmap](../roadmap.md).
+- Compose Multiplatform: `Res.string.x`, `Res.plurals.x`, `Res.array.x`
+- Android: `R.string.x`, `R.plurals.x`, `R.array.x`
+
+Both also work fully qualified (`my.app.res.Res.string.x`, `my.app.R.string.x`). Platform resources such as
+`android.R.string.ok` are not part of the catalog and are left alone.
 
 ## Go to Declaration
 

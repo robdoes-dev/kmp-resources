@@ -20,7 +20,7 @@ date – follow the [issues](https://github.com/Robert-P-M/kmp_resources/issues)
 ## Later
 
 - Code folding of `Res.string.*` to its text and a preview locale (the settings already exist).
-- Code insight and rename for Android `R.string.*` references.
+- Rename support for Java sources (`R.string.*` in `.java` files).
 - Markup (`<b>`, `<xliff:g>`) in texts.
 - Modules with strings in both `composeResources` and `res`.
 - A tested compatibility matrix for AGP, Compose Multiplatform and IDE versions.

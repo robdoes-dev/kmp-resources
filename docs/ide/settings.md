@@ -15,9 +15,12 @@ Layout, split threshold and the file name for new resource files are **team sett
 
 ## Ignored Files (.kmpresourcesignore)
 
-An editor for the project's [`.kmpresourcesignore`](../ignore-files.md), plus a link to open the file. Applying the
-settings writes the file (undoable) and saves it to disk, so Gradle sees the change immediately. The catalog view
-reloads right away.
+A checkbox list of every resource XML file KMP Resources can see (XML files in `values*` directories of the modules;
+files it generates itself are not listed). Checked files are ignored. Below it is the rule text of the project's
+[`.kmpresourcesignore`](../ignore-files.md) for patterns; list and text stay in sync. Applying the settings writes the
+file (undoable) and saves it to disk, so Gradle sees the change immediately. The catalog view reloads right away.
+
+The same can be done from the project view: right-click an XML file → *Ignore in KMP Resources*.
 
 ## Editing
 

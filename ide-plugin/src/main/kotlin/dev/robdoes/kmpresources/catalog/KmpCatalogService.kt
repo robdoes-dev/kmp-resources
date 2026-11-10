@@ -209,21 +209,10 @@ internal class KmpCatalogService(private val project: Project, private val scope
      */
     private fun ignoredFiles(rules: IgnoreRules, modules: List<ModulePath>): List<IgnoredFile> {
         if (rules.isEmpty) return emptyList()
-        val root = project.basePath?.let { Path.of(it) } ?: return emptyList()
-        return modules.flatMap { module ->
-            val src = dev.robdoes.kmpresources.catalog.edit.ProjectModules.directory(project, module)?.findChild("src") ?: return@flatMap emptyList()
-            src.children.filter { it.isDirectory }.flatMap { sourceSet ->
-                ResourcePlatform.entries.flatMap { platform ->
-                    sourceSet.findChild(platform.resourceDirName)?.children.orEmpty()
-                        .filter { it.isDirectory && it.name.startsWith(ResourcePlatform.VALUES) }
-                        .flatMap { values -> values.children.filter { !it.isDirectory && it.extension == "xml" } }
-                        .mapNotNull { file ->
-                            val relative = root.relativize(Path.of(file.path)).toString().replace('\\', '/')
-                            val rule = rules.matchingRule(relative)?.takeIf { !it.negated } ?: return@mapNotNull null
-                            IgnoredFile(module, platform, file.parent.name, relative, rule.pattern, text(file))
-                        }
-                }
-            }
+        return dev.robdoes.kmpresources.catalog.ignore.IgnoreFiles.candidates(project, modules).mapNotNull { candidate ->
+            val rule = rules.matchingRule(candidate.relativePath)?.takeIf { !it.negated } ?: return@mapNotNull null
+            val platform = ResourcePlatform.entries.firstOrNull { it.resourceDirName == candidate.file.parent.parent.name } ?: return@mapNotNull null
+            IgnoredFile(candidate.module, platform, candidate.file.parent.name, candidate.relativePath, rule.pattern, text(candidate.file))
         }
     }
 
