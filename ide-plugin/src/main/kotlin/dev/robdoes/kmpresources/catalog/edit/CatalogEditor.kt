@@ -119,6 +119,26 @@ internal class CatalogEditor(
     }
 
     /**
+     * Renames code references only, without touching the catalog: used when keys were renamed outside the IDE (the
+     * catalog already has the new names). [renames] pairs the previous entry with its new name. One undoable command;
+     * the modules are regenerated afterwards if auto-sync is enabled.
+     *
+     * @return the number of renamed references.
+     */
+    suspend fun renameReferences(renames: List<Pair<CatalogEntry, String>>): Int {
+        if (renames.isEmpty()) return 0
+        val found = renames.map { (entry, newName) -> Triple(entry, newName, findReferences(entry)) }
+        var renamed = 0
+        writeCommandAction(project, message("catalog.command.external.rename", renames.size)) {
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+            found.forEach { (entry, newName, references) -> renamed += ResourceReferences.rename(project, references, entry, newName) }
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+        }
+        if (KmpResourcesSettings.getInstance().state.autoSyncAfterSave) GradleResourceSync.sync(project, renames.flatMap { it.first.modules })
+        return renamed
+    }
+
+    /**
      * Must run inside the write command. Adds an undoable action bound to the catalog documents, so that undo and
      * redo of this command bring the generated XML back in line with the catalog.
      *

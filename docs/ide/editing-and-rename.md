@@ -129,6 +129,17 @@ makes the remaining usages easy to find. Deleting can be undone.
 
 ![The delete confirmation listing the selected entries and their modules](../assets/screenshots/delete-confirm.png)
 
+## Changes outside the IDE
+
+When the catalog changes on disk without the IDE – a Git checkout or pull, another tool, an AI agent editing the
+YAML – the table reloads and a notification shows how many entries in how many modules changed, with an action to
+regenerate those modules.
+
+Keys that look **renamed** (an entry disappeared and one with the same type, modules and values appeared under a new
+name) are listed as well. *Rename code references* updates their `Res.*` / `R.*` references and Android XML
+references like a rename in the IDE, in one undoable step. Without it, the code keeps using the old names and no
+longer compiles after the next sync.
+
 ## Concurrent changes
 
 If the catalog changed in the meantime (another edit, a Git checkout), saving an edit that is based on the old state

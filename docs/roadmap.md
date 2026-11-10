@@ -6,8 +6,6 @@ date – follow the [issues](https://github.com/Robert-P-M/kmp_resources/issues)
 ## Next
 
 - **Changing the default locale** in the IDE.
-- **External changes** – a banner when the catalog changed outside the IDE (Git checkout, another tool) with an
-  offer to sync, and detection of keys that were renamed outside the IDE so code references can follow.
 
 ## Later
 

@@ -75,7 +75,12 @@ internal class KmpCatalogService(private val project: Project, private val scope
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (events.any { isCatalogPath(it.path) }) requestReload()
+                    val catalogEvents = events.filter { isCatalogPath(it.path) }
+                    if (catalogEvents.isEmpty()) return
+                    // Refresh events are changes on disk by someone else (Git, another tool, an AI agent);
+                    // the IDE's own writes go through documents and are saved, never refreshed.
+                    if (catalogEvents.any { it.isFromRefresh }) externalChange = true
+                    requestReload()
                 }
             },
         )
@@ -175,7 +180,13 @@ internal class KmpCatalogService(private val project: Project, private val scope
             ignoreRules.isIgnored(root.relativize(candidate).toString())
     }
 
+    /** Set when a catalog file changed on disk outside the IDE; consumed by the next [reload]. */
+    @Volatile
+    private var externalChange = false
+
     private suspend fun reload() {
+        val external = externalChange.also { externalChange = false }
+        val previous = _state.value as? CatalogState.Loaded
         val catalogPath = catalogPath() ?: return
         val fileNames = fileNames()
         val modules = dev.robdoes.kmpresources.catalog.edit.ProjectModules.all(project)
@@ -208,6 +219,10 @@ internal class KmpCatalogService(private val project: Project, private val scope
                     CatalogState.Loaded(result.catalog, problems, snapshot.baseFile, snapshot.localeFiles, layout, ignored)
                 }
             }
+        }
+        val current = _state.value as? CatalogState.Loaded
+        if (external && previous != null && current != null && previous.catalog != current.catalog) {
+            ExternalCatalogChanges.report(project, previous.catalog, current.catalog)
         }
     }
 
