@@ -85,7 +85,8 @@ internal class ModuleWriter(
                     targeted += file
                     val currentMarker = ResourceXml.readMarker(file.readText())
                     when {
-                        decision.modifiedByHand && !overwriteModified -> skipped +=
+                        // A hand edit that has meanwhile been moved into the catalog matches the plan: rewrite to refresh the marker.
+                        decision.modifiedByHand && !overwriteModified && decision.currentHash != planned.hash -> skipped +=
                             "${relative(file)} was edited by hand since it was generated. Move the change into the catalog " +
                             "(KMP Resources tool window in the IDE) or rerun with -PkmpResources.overwriteModified=true to discard it."
                         decision.currentHash == planned.hash && currentMarker?.hash == planned.hash -> unchanged += relative(file)

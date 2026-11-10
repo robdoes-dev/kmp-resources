@@ -86,11 +86,12 @@ and `checkKmpResources` / `kmpResourcesCheck` fail with *… was edited by hand;
 
 You have two options:
 
-- **keep the change:** make the same change in the catalog (IDE catalog table), then sync – the file is regenerated
-  and the marker matches again;
-- **discard the change:** `./gradlew kmpResourcesSync -PkmpResources.overwriteModified=true`.
-
-An IDE quick fix that moves manual XML edits into the catalog is [planned](../roadmap.md).
+- **keep the change:** in the IDE, the edited file shows a banner *Apply edits to catalog*. It lists what changes
+  (changed and new texts, removed translations, entries removed from the module – and other modules affected by a
+  shared entry) and applies everything in one undoable step. Without the IDE, make the same change in the catalog.
+  Once the catalog matches the file, the next sync accepts it again and refreshes the marker;
+- **discard the change:** the banner's *Discard edits*, or `./gradlew kmpResourcesSync -PkmpResources.overwriteModified=true`
+  (a backup is kept).
 
 ## Escaping
 

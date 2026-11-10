@@ -128,6 +128,12 @@ class KmpResourcesPluginFunctionalTest {
         assertContains(authStrings.readText(), ">Login<")
         val check = buildAndFail("kmpResourcesCheck")
         assertContains(check.output, "was edited by hand")
+
+        // Once the same change is in the catalog (IDE: "apply manual changes"), the file is accepted again.
+        file("kmp-resources.yml").writeText(file("kmp-resources.yml").readText().replace("\"Sign in\"", "\"Login\""))
+        val accepted = build("kmpResourcesSync", "-Pmod=:auth")
+        assertFalse(accepted.output.contains("was edited by hand"), accepted.output)
+        build("kmpResourcesCheck")
     }
 
     @Test

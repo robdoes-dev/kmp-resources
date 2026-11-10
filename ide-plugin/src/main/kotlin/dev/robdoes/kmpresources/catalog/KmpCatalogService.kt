@@ -84,6 +84,10 @@ internal class KmpCatalogService(private val project: Project, private val scope
                 override fun documentChanged(event: DocumentEvent) {
                     val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
                     if (isCatalogPath(file.path)) requestReload()
+                    // Typing in a generated XML file turns its banner into "edited by hand".
+                    if (file.extension == "xml" && dev.robdoes.kmpresources.catalog.ignore.IgnoreFiles.isResourceXml(file)) {
+                        com.intellij.ui.EditorNotifications.getInstance(project).updateNotifications(file)
+                    }
                 }
             },
             this,

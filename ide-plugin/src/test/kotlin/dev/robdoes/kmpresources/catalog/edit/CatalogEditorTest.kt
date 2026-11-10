@@ -226,6 +226,19 @@ internal class CatalogEditorTest : BasePlatformTestCase() {
         assertTrue(runBlocking { editor().apply(CatalogEdit.ChangeLocales(add = emptyList(), remove = listOf(en))) } is EditResult.Rejected)
     }
 
+    fun testReplaceAppliesSeveralChangesOrRejectsStaleOnes() {
+        val state = loaded()
+        val title = state.catalog.entries.getValue(":app/old_title")
+        val other = state.catalog.entries.getValue(":app/other")
+        val fresh = other.copy(id = ":app/fresh", name = "fresh")
+        val changes = listOf(title to title.copy(context = "edited"), other to null, null to fresh)
+        assertTrue(runBlocking { editor().apply(CatalogEdit.Replace(changes, "test")) } is EditResult.Applied)
+        val yaml = Files.readString(catalogFile)
+        assertTrue(yaml, yaml.contains("edited") && yaml.contains("\":app/fresh\":") && !yaml.contains("\":app/other\":"))
+        loaded { ":app/fresh" in it.catalog.entries }
+        assertTrue("same changes again are stale", runBlocking { editor().apply(CatalogEdit.Replace(changes, "test")) } is EditResult.Rejected)
+    }
+
     fun testValueEditKeepsOtherEntriesAndRejectsStaleEdits() {
         val state = loaded()
         val other = state.catalog.entries.getValue(":app/other")

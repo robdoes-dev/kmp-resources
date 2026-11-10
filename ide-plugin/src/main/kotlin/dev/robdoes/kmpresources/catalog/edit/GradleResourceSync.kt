@@ -26,6 +26,10 @@ internal object GradleResourceSync {
         run(project, "kmpResourcesSync", "-Pmod=" + modules.distinct().sorted().joinToString(",") { it.value }, onDone)
     }
 
+    /** Regenerates [module] and overwrites hand edits in its generated files (a backup is kept by Gradle). */
+    fun regenerateDiscardingEdits(project: Project, module: ModulePath, onDone: (Boolean) -> Unit = {}) =
+        run(project, "kmpResourcesSync", "-Pmod=${module.value} -PkmpResources.overwriteModified=true", onDone)
+
     /** Runs `kmpResourcesSync` for all modules. */
     fun syncAll(project: Project, onDone: (Boolean) -> Unit = {}) = run(project, "kmpResourcesSync", "", onDone)
 

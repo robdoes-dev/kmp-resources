@@ -54,6 +54,12 @@ internal sealed interface CatalogEdit {
     }
 
     /**
+     * Applies several entry changes at once (`before` → `after`; `null` before = add, `null` after = delete), e.g. hand
+     * edits of a generated file taken over into the catalog. Code references are not renamed.
+     */
+    data class Replace(val changes: List<Pair<CatalogEntry?, CatalogEntry?>>, override val commandName: String) : CatalogEdit
+
+    /**
      * Adds and removes locales. Removing a locale deletes its translations from every entry; the default locale
      * cannot be removed. The generated `values-<locale>` files disappear with the next sync.
      */
@@ -163,6 +169,21 @@ internal class CatalogEditor(
                 else -> catalog.copy(entries = (catalog.entries - sourceIds + (edit.result.id to edit.result)).toSortedMap())
             }
         }
+        is CatalogEdit.Replace -> {
+            var entries: Map<String, CatalogEntry> = catalog.entries
+            var valid = true
+            for ((before, after) in edit.changes) {
+                if (before != null) {
+                    if (entries[before.id] != before) valid = false
+                    entries = entries - before.id
+                }
+                if (after != null) {
+                    if (after.id in entries) valid = false
+                    entries = entries + (after.id to after)
+                }
+            }
+            if (valid) catalog.copy(entries = entries.toSortedMap()) else null
+        }
         is CatalogEdit.ChangeLocales -> when {
             catalog.defaultLocale in edit.remove -> null
             edit.add.any { it in catalog.locales } || edit.remove.any { it !in catalog.locales } -> null
@@ -182,13 +203,14 @@ internal class CatalogEditor(
     private fun renamesOf(edit: CatalogEdit): List<Pair<CatalogEntry, String>> = when (edit) {
         is CatalogEdit.Upsert -> listOfNotNull(edit.old?.takeIf { it.name != edit.new.name }?.let { it to edit.new.name })
         is CatalogEdit.Merge -> edit.sources.filter { it.name != edit.result.name }.map { it to edit.result.name }
-        is CatalogEdit.Delete, is CatalogEdit.ChangeLocales -> emptyList()
+        is CatalogEdit.Delete, is CatalogEdit.ChangeLocales, is CatalogEdit.Replace -> emptyList()
     }
 
     private fun affectedModules(edit: CatalogEdit, catalog: Catalog): List<ModulePath> = when (edit) {
         is CatalogEdit.Upsert -> (edit.old?.modules.orEmpty() + edit.new.modules)
         is CatalogEdit.Delete -> edit.entries.flatMap { it.modules }
         is CatalogEdit.Merge -> edit.sources.flatMap { it.modules } + edit.result.modules
+        is CatalogEdit.Replace -> edit.changes.flatMap { (before, after) -> before?.modules.orEmpty() + after?.modules.orEmpty() }
         // A locale change touches every generated module.
         is CatalogEdit.ChangeLocales -> catalog.modules
     }.distinct().sorted()
