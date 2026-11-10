@@ -1,14 +1,14 @@
 package demo.feature.timer
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import demo.designsystem.SaveCancelButtons
+import demo.designsystem.TextButton
 import demo.feature.timer.res.Res
 import demo.feature.timer.res.timer_finished
 import demo.feature.timer.res.timer_minutes_left
@@ -26,12 +26,12 @@ import org.jetbrains.compose.resources.stringResource
 fun TimerScreen(minutesLeft: Int, finished: Boolean) {
     var running by remember { mutableStateOf(false) }
     Column {
-        Text(stringResource(Res.string.title))
-        Text(pluralStringResource(Res.plurals.timer_minutes_left, minutesLeft, minutesLeft))
-        stringArrayResource(Res.array.timer_presets).forEach { Text(it) }
-        if (finished) Text(stringResource(Res.string.timer_finished, 25))
-        Button(onClick = { running = !running }) {
-            Text(stringResource(if (running) Res.string.timer_pause else if (minutesLeft < 25) Res.string.timer_resume else Res.string.timer_start))
+        BasicText(stringResource(Res.string.title))
+        BasicText(pluralStringResource(Res.plurals.timer_minutes_left, minutesLeft, minutesLeft))
+        stringArrayResource(Res.array.timer_presets).forEach { BasicText(it) }
+        if (finished) BasicText(stringResource(Res.string.timer_finished, 25))
+        TextButton(stringResource(if (running) Res.string.timer_pause else if (minutesLeft < 25) Res.string.timer_resume else Res.string.timer_start)) {
+            running = !running
         }
         SaveCancelButtons(onSave = {}, onCancel = {})
     }

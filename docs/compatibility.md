@@ -8,13 +8,14 @@
 
 | Requirement | Value |
 |---|---|
-| Gradle | **8.8** or newer (uses `gradle.lifecycle.beforeProject`) |
+| Gradle | **8.8** or newer (uses `gradle.lifecycle.beforeProject`); older versions stop with a clear message |
 | Java for running Gradle | **17** or newer – the plugin and its core library are compiled to Java 17 bytecode (`-Xjdk-release=17`) |
 | Kotlin API level of the plugin | 1.9 (compatible with the Kotlin runtime embedded in Gradle 8.8+) |
 | Configuration cache | supported by design |
 | Isolated Projects | supported by design (each project is configured from within itself) |
-| Compose Multiplatform | detected via plugin `org.jetbrains.compose`; tested with 1.13 *(minimum version not yet determined)* |
-| Android Gradle Plugin | detected via `com.android.application`, `com.android.library`, `com.android.dynamic-feature`; tested with 9.5 *(minimum version not yet determined)* |
+| Compose Multiplatform | **1.7** or newer (detected via plugin `org.jetbrains.compose`) |
+| Android Gradle Plugin | **8.5** or newer (detected via `com.android.application`, `com.android.library`, `com.android.dynamic-feature`) |
+| Kotlin | **2.0** or newer |
 
 ## IDE plugin
 
@@ -36,3 +37,20 @@
 | Markup inside texts (`<b>`, `<xliff:g>`) | not yet |
 | Locales with script or numeric region (`zh-Hant-TW`, `es-419`) | Android yes; Compose Multiplatform cannot express them and they are skipped with a warning |
 | Single-module projects (resources in the root project `:`) | yes |
+
+## Tested combinations
+
+`tools/compat/matrix.py` builds the [demo project](https://github.com/Robert-P-M/kmp_resources/tree/main/samples/demo)
+(five modules, Compose Multiplatform and Android) with each combination: `kmpResourcesCheck kmpResourcesSync assemble`
+with the configuration cache, followed by a second sync that must not rewrite any file. Last run: November 2026, JDK 21.
+
+| Gradle | AGP | Kotlin | Compose Multiplatform | Result |
+|---|---|---|---|---|
+| 9.6.1 | 9.5.1 | 2.4.20 | 1.12.2 | ✔ |
+| 8.14.3 | 8.13.2 | 2.2.21 | 1.9.3 | ✔ |
+| 8.11.1 | 8.7.3 | 2.1.21 | 1.8.2 | ✔ |
+| 8.8 | 8.5.2 | 2.0.21 | 1.7.3 | ✔ (oldest supported) |
+| 8.7 | 8.5.2 | 2.0.21 | 1.7.3 | ✘ "requires Gradle 8.8 or newer" (as intended) |
+
+Running Gradle itself on Java 17 is supported by the bytecode target (Java 17) but was not part of this run.
+

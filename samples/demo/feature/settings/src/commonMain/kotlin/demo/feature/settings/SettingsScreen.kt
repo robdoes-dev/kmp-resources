@@ -1,7 +1,7 @@
 package demo.feature.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import demo.feature.settings.res.Res
 import demo.feature.settings.res.settings_about_version
@@ -17,11 +17,11 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun SettingsScreen(version: String) {
     Column {
-        Text(stringResource(Res.string.title))
-        Text(stringResource(Res.string.settings_language))
-        Text(stringResource(Res.string.settings_notifications))
-        Text(stringResource(Res.string.settings_timezone) + ": " + stringResource(Res.string.tz_europe_vienna))
-        Text(stringResource(Res.string.settings_onboarding_next))
-        Text(stringResource(Res.string.settings_about_version, version))
+        BasicText(stringResource(Res.string.title))
+        BasicText(stringResource(Res.string.settings_language))
+        BasicText(stringResource(Res.string.settings_notifications))
+        BasicText(stringResource(Res.string.settings_timezone) + ": " + stringResource(Res.string.tz_europe_vienna))
+        BasicText(stringResource(Res.string.settings_onboarding_next))
+        BasicText(stringResource(Res.string.settings_about_version, version))
     }
 }

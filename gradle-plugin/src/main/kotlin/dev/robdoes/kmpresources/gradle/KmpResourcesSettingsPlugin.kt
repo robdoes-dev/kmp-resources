@@ -29,6 +29,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 public class KmpResourcesSettingsPlugin : Plugin<Settings> {
 
     override fun apply(settings: Settings) {
+        // gradle.lifecycle.beforeProject (Isolated Projects friendly configuration) exists since Gradle 8.8.
+        if (org.gradle.util.GradleVersion.current() < MINIMUM_GRADLE) {
+            throw org.gradle.api.GradleException(
+                "KMP Resources requires Gradle ${MINIMUM_GRADLE.version} or newer, but this build uses ${org.gradle.util.GradleVersion.current().version}. " +
+                    "Update the Gradle wrapper: ./gradlew wrapper --gradle-version=8.14.3",
+            )
+        }
         val extension = settings.extensions.create("kmpResources", KmpResourcesExtension::class.java).apply {
             catalogFile.convention(settings.layout.settingsDirectory.file(DEFAULT_CATALOG))
             generateOnBuild.convention(true)
@@ -164,6 +171,9 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         public const val GENERATE_TASK: String = "generateKmpResources"
         public const val SYNC_TASK: String = "syncKmpResources"
         public const val CHECK_TASK: String = "checkKmpResources"
+
+        /** Oldest supported Gradle version (see docs/compatibility.md). */
+        private val MINIMUM_GRADLE: org.gradle.util.GradleVersion = org.gradle.util.GradleVersion.version("8.8")
     }
 }
 

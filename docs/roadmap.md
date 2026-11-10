@@ -12,7 +12,7 @@ date – follow the [issues](https://github.com/Robert-P-M/kmp_resources/issues)
 - Rename support for Java sources (`R.string.*` in `.java` files).
 - Markup (`<b>`, `<xliff:g>`) in texts.
 - Modules with strings in both `composeResources` and `res`.
-- A tested compatibility matrix for AGP, Compose Multiplatform and IDE versions.
+- Compatibility runs for older IDE versions and with Gradle on Java 17.
 
 ## Ideas (out of scope for now)
 
