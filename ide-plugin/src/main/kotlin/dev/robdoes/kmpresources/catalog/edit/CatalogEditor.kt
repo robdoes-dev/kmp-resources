@@ -60,11 +60,22 @@ internal sealed interface CatalogEdit {
     data class Replace(val changes: List<Pair<CatalogEntry?, CatalogEntry?>>, override val commandName: String) : CatalogEdit
 
     /**
-     * Adds and removes locales. Removing a locale deletes its translations from every entry; the default locale
-     * cannot be removed. The generated `values-<locale>` files disappear with the next sync.
+     * Adds and removes locales and optionally changes the default locale. Removing a locale deletes its translations
+     * from every entry; the (new) default locale cannot be removed. The generated `values-<locale>` files follow with
+     * the next sync.
+     *
+     * @property newDefault the new default locale (rendered into `values/`), or `null` to keep it.
+     * @property fillMissingDefault give entries without a text in [newDefault] the text of the previous default
+     *   locale, so they keep being generated.
      */
-    data class ChangeLocales(val add: List<LocaleTag>, val remove: List<LocaleTag>) : CatalogEdit {
-        override val commandName: String get() = message("catalog.command.locales", (add.map { "+$it" } + remove.map { "−$it" }).joinToString(" "))
+    data class ChangeLocales(
+        val add: List<LocaleTag>,
+        val remove: List<LocaleTag>,
+        val newDefault: LocaleTag? = null,
+        val fillMissingDefault: Boolean = false,
+    ) : CatalogEdit {
+        override val commandName: String
+            get() = message("catalog.command.locales", (add.map { "+$it" } + remove.map { "−$it" } + listOfNotNull(newDefault?.let { "★$it" })).joinToString(" "))
     }
 }
 
@@ -204,17 +215,27 @@ internal class CatalogEditor(
             }
             if (valid) catalog.copy(entries = entries.toSortedMap()) else null
         }
-        is CatalogEdit.ChangeLocales -> when {
-            catalog.defaultLocale in edit.remove -> null
-            edit.add.any { it in catalog.locales } || edit.remove.any { it !in catalog.locales } -> null
-            else -> {
-                val removed = edit.remove.toSet()
-                catalog.copy(
-                    locales = catalog.locales.filterNot { it in removed } + edit.add,
-                    entries = catalog.entries.mapValues { (_, entry) ->
-                        if (entry.values.keys.none { it in removed }) entry else entry.copy(values = entry.values.filterKeys { it !in removed })
-                    }.toSortedMap(),
-                )
+        is CatalogEdit.ChangeLocales -> {
+            val default = edit.newDefault ?: catalog.defaultLocale
+            val locales = catalog.locales.filterNot { it in edit.remove } + edit.add
+            when {
+                default in edit.remove || default !in locales -> null
+                edit.newDefault == null && catalog.defaultLocale in edit.remove -> null
+                edit.add.any { it in catalog.locales } || edit.remove.any { it !in catalog.locales } -> null
+                else -> {
+                    val removed = edit.remove.toSet()
+                    val previousDefault = catalog.defaultLocale
+                    catalog.copy(
+                        defaultLocale = default,
+                        locales = locales,
+                        entries = catalog.entries.mapValues { (_, entry) ->
+                            var values = entry.values
+                            if (edit.fillMissingDefault && default !in values) values[previousDefault]?.let { values = values + (default to it) }
+                            values = values.filterKeys { it !in removed }
+                            if (values == entry.values) entry else entry.copy(values = values)
+                        }.toSortedMap(),
+                    )
+                }
             }
         }
     }

@@ -116,6 +116,9 @@ Compose Multiplatform cannot express as a folder qualifier are marked.
 - **Add:** enter a BCP 47 tag such as `fr`, `de-AT` or `pt-BR`.
 - **Remove:** a warning shows how many translations in how many modules will be deleted; type the locale code to
   confirm. The default locale cannot be removed.
+- **Make Default:** the selected locale is rendered into `values/` from now on. If entries have no text in it, you
+  choose whether they get the text of the current default locale or stay empty (they are then reported as
+  *missing default value* and not generated until translated).
 
 Changes are applied together on *Apply* as one undoable step, and all modules are regenerated – the generated
 `values-<locale>` files of a removed locale are deleted by the sync (with a backup).

@@ -5,7 +5,7 @@ date – follow the [issues](https://github.com/Robert-P-M/kmp_resources/issues)
 
 ## Next
 
-- **Changing the default locale** in the IDE.
+- Feedback from the first real-world projects decides the next steps.
 
 ## Later
 

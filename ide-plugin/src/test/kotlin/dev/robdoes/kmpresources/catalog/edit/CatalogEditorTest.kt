@@ -239,6 +239,20 @@ internal class CatalogEditorTest : BasePlatformTestCase() {
         assertTrue("same changes again are stale", runBlocking { editor().apply(CatalogEdit.Replace(changes, "test")) } is EditResult.Rejected)
     }
 
+    fun testDefaultLocaleCanChangeAndFillsMissingTexts() {
+        val state = loaded()
+        val de = dev.robdoes.kmpresources.core.model.LocaleTag.parse("de-DE")
+        val en = state.catalog.defaultLocale
+        val fr = dev.robdoes.kmpresources.core.model.LocaleTag.parse("fr")
+        assertTrue("new default cannot be removed",
+            runBlocking { editor().apply(CatalogEdit.ChangeLocales(emptyList(), listOf(de), newDefault = de)) } is EditResult.Rejected)
+
+        // Make the new (empty) locale fr the default and fill it from en-US.
+        assertTrue(runBlocking { editor().apply(CatalogEdit.ChangeLocales(listOf(fr), emptyList(), newDefault = fr, fillMissingDefault = true)) } is EditResult.Applied)
+        val after = loaded { it.catalog.defaultLocale == fr }.catalog
+        assertEquals(after.entries.getValue(":app/old_title").values[en], after.entries.getValue(":app/old_title").values[fr])
+    }
+
     fun testValueEditKeepsOtherEntriesAndRejectsStaleEdits() {
         val state = loaded()
         val other = state.catalog.entries.getValue(":app/other")

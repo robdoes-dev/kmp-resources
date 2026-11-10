@@ -31,10 +31,10 @@ internal class LocalesDialog(private val project: Project, private val catalog: 
             val count = translations(locale)
             buildString {
                 append(locale.value)
-                if (locale == catalog.defaultLocale) append("  ").append(message("catalog.locales.default"))
+                if (locale == default) append("  ").append(message("catalog.locales.default"))
                 if (locale in added) append("  ").append(message("catalog.locales.new"))
                 else append("  ").append(message("catalog.locales.count", count))
-                if (ResourcePlatform.COMPOSE.valuesFolder(locale, isDefault = locale == catalog.defaultLocale) == null) {
+                if (ResourcePlatform.COMPOSE.valuesFolder(locale, isDefault = locale == default) == null) {
                     append("  ").append(message("catalog.locales.compose.unsupported"))
                 }
             }
@@ -43,10 +43,16 @@ internal class LocalesDialog(private val project: Project, private val catalog: 
 
     private val added = mutableListOf<LocaleTag>()
     private val removed = mutableListOf<LocaleTag>()
+    private var newDefault: LocaleTag? = null
+    private var fillMissingDefault = false
+
+    /** The default locale after this dialog. */
+    private val default: LocaleTag get() = newDefault ?: catalog.defaultLocale
 
     /** The change to apply; `null` if nothing changed. Available after OK. */
     val result: CatalogEdit.ChangeLocales?
-        get() = if (added.isEmpty() && removed.isEmpty()) null else CatalogEdit.ChangeLocales(added.toList(), removed.toList())
+        get() = if (added.isEmpty() && removed.isEmpty() && newDefault == null) null
+        else CatalogEdit.ChangeLocales(added.toList(), removed.toList(), newDefault, fillMissingDefault)
 
     init {
         title = message("catalog.locales.title")
@@ -58,7 +64,14 @@ internal class LocalesDialog(private val project: Project, private val catalog: 
         val decorated = ToolbarDecorator.createDecorator(list)
             .setAddAction { addLocale() }
             .setRemoveAction { list.selectedValue?.let(::removeLocale) }
-            .setRemoveActionUpdater { list.selectedValue != null && list.selectedValue != catalog.defaultLocale }
+            .setRemoveActionUpdater { list.selectedValue != null && list.selectedValue != default }
+            .addExtraAction(object : com.intellij.openapi.project.DumbAwareAction(message("catalog.locales.make.default"), null, com.intellij.icons.AllIcons.Nodes.Favorite) {
+                override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) { list.selectedValue?.let(::makeDefault) }
+                override fun update(e: com.intellij.openapi.actionSystem.AnActionEvent) {
+                    e.presentation.isEnabled = list.selectedValue != null && list.selectedValue != default
+                }
+                override fun getActionUpdateThread() = com.intellij.openapi.actionSystem.ActionUpdateThread.EDT
+            })
             .disableUpDownActions()
             .createPanel()
         return panel {
@@ -87,8 +100,29 @@ internal class LocalesDialog(private val project: Project, private val catalog: 
         list.setSelectedValue(locale, true)
     }
 
+    /**
+     * Makes [locale] the default (`values/`). Entries without a text in it would no longer be generated, so the user
+     * chooses whether they get the text of the current default locale.
+     */
+    private fun makeDefault(locale: LocaleTag) {
+        val missing = catalog.entries.values.count { locale !in it.values }
+        if (missing > 0) {
+            val choice = Messages.showDialog(
+                project,
+                message("catalog.locales.default.message", locale.value, missing, catalog.defaultLocale.value),
+                message("catalog.locales.default.title", locale.value),
+                arrayOf(message("catalog.locales.default.fill"), message("catalog.locales.default.keep"), Messages.getCancelButton()),
+                0, Messages.getWarningIcon(),
+            )
+            if (choice !in 0..1) return
+            fillMissingDefault = choice == 0
+        }
+        newDefault = locale.takeIf { it != catalog.defaultLocale }
+        list.repaint()
+    }
+
     private fun removeLocale(locale: LocaleTag) {
-        if (locale == catalog.defaultLocale) return
+        if (locale == default) return
         if (locale in added) {
             added -= locale
             model.remove(locale)
