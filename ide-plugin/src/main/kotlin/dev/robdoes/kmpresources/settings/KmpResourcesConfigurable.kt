@@ -31,7 +31,7 @@ internal class KmpResourcesConfigurable(private val project: Project) :
     BoundSearchableConfigurable(message("settings.display.name"), "dev.robdoes.kmpresources.settings") {
 
     /** Editor for `.kmpresourcesignore`; the file itself is the only storage. */
-    private val ignoreArea = com.intellij.ui.components.JBTextArea(6, 60).apply { font = com.intellij.util.ui.JBFont.create(java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12)) }
+    private val ignoreArea = com.intellij.ui.components.JBTextArea(6, 20).apply { font = com.intellij.util.ui.JBFont.create(java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, 12)) }
 
     /** All resource XML files of the project; checked = ignored. Kept in sync with [ignoreArea] in both directions. */
     private val fileList = CheckBoxList<IgnoreFiles.Candidate>()
@@ -96,7 +96,7 @@ internal class KmpResourcesConfigurable(private val project: Project) :
         group(message("settings.group.ignore")) {
             row { comment(message("settings.ignore.comment")) }
             row {
-                cell(com.intellij.ui.components.JBScrollPane(fileList).apply { preferredSize = JBUI.size(600, 160) }).align(AlignX.FILL)
+                cell(com.intellij.ui.components.JBScrollPane(fileList).apply { preferredSize = JBUI.size(250, 160) }).align(AlignX.FILL)
                     .label(message("settings.ignore.files"), com.intellij.ui.dsl.builder.LabelPosition.TOP)
                     .comment(message("settings.ignore.files.comment"))
             }
@@ -119,7 +119,7 @@ internal class KmpResourcesConfigurable(private val project: Project) :
         }
 
         group(message("settings.group.code")) {
-            row { checkBox(message("settings.hover")).bindSelected(personal::showTranslationsOnHover) }
+            row { checkBox(message("settings.hover")).bindSelected(personal::showTranslationsOnHover).comment(message("settings.hover.comment")) }
             row { checkBox(message("settings.folding")).bindSelected(personal::foldResourceReferences) }
             row(message("settings.preview.locale")) {
                 textField()
