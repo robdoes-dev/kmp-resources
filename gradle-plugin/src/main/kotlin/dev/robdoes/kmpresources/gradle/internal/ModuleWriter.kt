@@ -87,7 +87,7 @@ internal class ModuleWriter(
                     when {
                         decision.modifiedByHand && !overwriteModified -> skipped +=
                             "${relative(file)} was edited by hand since it was generated. Move the change into the catalog " +
-                            "(IDE: 'Apply manual changes to catalog') or rerun with -PkmpResources.overwriteModified=true to discard it."
+                            "(KMP Resources tool window in the IDE) or rerun with -PkmpResources.overwriteModified=true to discard it."
                         decision.currentHash == planned.hash && currentMarker?.hash == planned.hash -> unchanged += relative(file)
                         else -> {
                             backup(file)

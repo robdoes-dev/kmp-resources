@@ -9,12 +9,12 @@
 | Requirement | Value |
 |---|---|
 | Gradle | **8.8** or newer (uses `gradle.lifecycle.beforeProject`) |
-| Java for running Gradle | **21** or newer – the plugin is compiled with a JDK 21 toolchain *(to be confirmed: no lower bytecode target is configured)* |
+| Java for running Gradle | **17** or newer – the plugin and its core library are compiled to Java 17 bytecode (`-Xjdk-release=17`) |
 | Kotlin API level of the plugin | 1.9 (compatible with the Kotlin runtime embedded in Gradle 8.8+) |
 | Configuration cache | supported by design |
 | Isolated Projects | supported by design (each project is configured from within itself) |
-| Compose Multiplatform | detected via plugin `org.jetbrains.compose`; minimum version: *TODO* |
-| Android Gradle Plugin | detected via `com.android.application`, `com.android.library`, `com.android.dynamic-feature`; minimum version: *TODO* |
+| Compose Multiplatform | detected via plugin `org.jetbrains.compose`; tested with 1.13 *(minimum version not yet determined)* |
+| Android Gradle Plugin | detected via `com.android.application`, `com.android.library`, `com.android.dynamic-feature`; tested with 9.5 *(minimum version not yet determined)* |
 
 ## IDE plugin
 

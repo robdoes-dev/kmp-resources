@@ -14,6 +14,20 @@ repositories {
 
 kotlin {
     explicitApi()
+    compilerOptions {
+        // Built with the JDK 21 toolchain, but runs in Gradle builds on Java 17 (still allowed by AGP 8):
+        // emit Java 17 bytecode and reject JDK 21-only APIs at compile time.
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.add("-Xjdk-release=17")
+    }
+}
+
+java {
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set(17)
 }
 
 dependencies {
