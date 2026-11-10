@@ -39,6 +39,7 @@
                 bundle="messages.KmpResourcesBundle"/>
         <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
         <gotoDeclarationHandler implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
+        <lang.foldingBuilder language="kotlin" implementationClass="dev.robdoes.kmpresources.ide.folding.ResourceFoldingBuilder"/>
         <intentionAction>
             <language>kotlin</language>
             <className>dev.robdoes.kmpresources.ide.intentions.KmpCreateResourceIntention</className>

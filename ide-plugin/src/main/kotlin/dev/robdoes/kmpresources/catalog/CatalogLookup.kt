@@ -4,6 +4,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.LocaleTag
+import dev.robdoes.kmpresources.settings.KmpResourcesSettings
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.ResourceType
 
@@ -32,6 +34,19 @@ internal object CatalogLookup {
         val type = ResourceType.fromXmlTag(xmlTag) ?: return null
         val candidates = state.catalog.entries.values.filter { it.type == type && accessorOf(it.name) == accessor }
         return candidates.firstOrNull { module != null && module in it.modules } ?: candidates.firstOrNull()
+    }
+
+    /**
+     * The locale used for folding and the short quick documentation: the configured preview locale if the catalog
+     * has it (also matching `de-DE` to a catalog locale `de` or vice versa), otherwise the default locale.
+     */
+    fun previewLocale(state: CatalogState.Loaded): LocaleTag {
+        val catalog = state.catalog
+        val wanted = KmpResourcesSettings.getInstance().state.previewLocale?.trim()?.takeIf { it.isNotEmpty() } ?: return catalog.defaultLocale
+        val language = wanted.substringBefore('-').lowercase()
+        return catalog.locales.firstOrNull { it.value.equals(wanted, ignoreCase = true) }
+            ?: catalog.locales.firstOrNull { it.value.substringBefore('-').lowercase() == language }
+            ?: catalog.defaultLocale
     }
 
     /** Whether a file excluded by `.kmpresourcesignore` defines [accessor] of the XML kind [xmlTag]. */

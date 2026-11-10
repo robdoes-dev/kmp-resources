@@ -36,6 +36,8 @@ you type: errors disable *Save*, warnings are shown but allow saving.
 | `mergeable-entries` | warning | The same name with **identical** content in several entries. | Merge them into one shared entry. |
 | `non-translatable-has-translations` | warning | `translatable: false`, but translations exist; they are ignored. | Remove the translations or make the entry translatable. |
 | `literal-escape` | warning | A text contains `\'` or `\"`, usually an old XML escape. Compose Multiplatform shows the backslash. | Write `'` / `"` without backslash; the generator escapes for Android. |
+| `unknown-module` | error | *IDE only.* The entry targets a module the IDE does not know from the Gradle import (typo, module removed). Gradle reports the same as "Module … is not part of this build" in `kmpResourcesCheck`. | Fix the module path or remove it from the entry. |
+| `unsupported-locale` | warning | *IDE only.* A locale cannot be expressed as a Compose Multiplatform folder qualifier (only language and 2-letter region, e.g. `zh-Hant-TW` is not possible); it is skipped for Compose modules. Gradle logs the same during generation. | Use a supported locale, or accept that Compose modules fall back to the default text. |
 | `split-recommended` | warning | `layout: inline` is set explicitly, but the catalog exceeds the split threshold. | Use `layout: auto` or `split`, see [File layout](layout.md). |
 
 ### Name clash

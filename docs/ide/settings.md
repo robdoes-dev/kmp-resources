@@ -36,9 +36,9 @@ These are personal preferences (per developer, for all projects).
 
 | Setting | Default | Description |
 |---|---|---|
-| Show all translations in the quick documentation | on | *Reserved for an upcoming version – currently the popup always shows all translations.* |
-| Fold `Res.string.*` references to their text | off | *Planned – no effect yet.* |
-| Preview locale | empty | *Planned – locale for folding and previews.* |
+| Show all translations in the quick documentation | on | When off, the popup only shows the default locale and the preview locale. |
+| Fold `Res.string.*` / `R.string.*` references in the editor to their text | off | Shows `Res.string.title` as `"Settings"` (strings and the `other` form of plurals). Takes effect when a file is reopened or edited. See [Code insight](code-insight.md#folding). |
+| Preview locale | empty | Locale for folding and the compact quick documentation, e.g. `de`. `de-DE` also matches a catalog locale `de`. Empty or unknown: the default locale. |
 
 ## Configured in the IDE
 

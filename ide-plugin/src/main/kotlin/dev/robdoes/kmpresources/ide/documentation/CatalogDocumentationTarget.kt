@@ -12,6 +12,7 @@ import dev.robdoes.kmpresources.catalog.CatalogLookup
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.ResourceValue
+import dev.robdoes.kmpresources.settings.KmpResourcesSettings
 
 /**
  * Quick documentation for a `Res.<type>.<name>` reference backed by a catalog entry: all translations, modules and
@@ -45,7 +46,10 @@ internal class CatalogDocumentationTarget(val project: Project, val entryId: Str
             entry.context?.let { append(DocumentationMarkup.CONTENT_START).append(escape(it)).append(DocumentationMarkup.CONTENT_END) }
 
             append(DocumentationMarkup.SECTIONS_START)
-            for (locale in state.catalog.locales) {
+            // Setting off: only the default and the preview locale, for a compact popup.
+            val locales = if (KmpResourcesSettings.getInstance().state.showTranslationsOnHover) state.catalog.locales
+            else listOf(state.catalog.defaultLocale, CatalogLookup.previewLocale(state)).distinct()
+            for (locale in locales) {
                 val isDefault = locale == state.catalog.defaultLocale
                 if (!entry.translatable && !isDefault) continue
                 val label = if (isDefault) message("doc.catalog.default.locale", locale.value) else locale.value

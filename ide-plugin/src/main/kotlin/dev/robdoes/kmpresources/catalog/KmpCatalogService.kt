@@ -175,7 +175,7 @@ internal class KmpCatalogService(private val project: Project, private val scope
             val localeFiles = baseFile.parent.children.filter { it.isValid && fileNames.localeOf(it.name) != null }.sortedBy { it.name }
             val rules = ignoreFilePath()?.let { LocalFileSystem.getInstance().findFileByNioFile(it) }?.takeIf { it.isValid }
                 ?.let { IgnoreRules.parse(text(it)) } ?: IgnoreRules.NONE
-            Snapshot(baseFile, localeFiles, text(baseFile), localeFiles.map { CatalogSource(it.name, text(it)) }, rules, ignoredFiles(rules, modules))
+            Snapshot(baseFile, localeFiles, text(baseFile), localeFiles.map { CatalogSource(it.name, text(it)) }, rules, ignoredFiles(rules, modules), modulePlatforms(modules))
         }
         if (snapshot == null) {
             _state.value = CatalogState.Missing(catalogPath.toString())
@@ -192,7 +192,7 @@ internal class KmpCatalogService(private val project: Project, private val scope
                 is CatalogParseResult.Success -> {
                     val layout = if (snapshot.localeFiles.isEmpty()) CatalogLayout.INLINE else CatalogLayout.SPLIT
                     val problems = result.problems +
-                        CatalogValidator(fileNames).validate(result.catalog, ValidationContext(layout = layout)) +
+                        CatalogValidator(fileNames).validate(result.catalog, ValidationContext(modulePlatforms = snapshot.modulePlatforms, layout = layout)) +
                         IgnoredResources.conflicts(result.catalog, ignored, snapshot.baseFile.name)
                     CatalogState.Loaded(result.catalog, problems, snapshot.baseFile, snapshot.localeFiles, layout, ignored)
                 }
@@ -225,6 +225,19 @@ internal class KmpCatalogService(private val project: Project, private val scope
         val text: String,
     )
 
+    /**
+     * The resource platform of every Gradle module the IDE knows, for the module and locale checks of the validator:
+     * Compose if a source set has `composeResources`, otherwise Android. `null` while the Gradle import has not
+     * delivered any module yet, so no entry is wrongly reported as targeting an unknown module. Read action.
+     */
+    private fun modulePlatforms(modules: List<ModulePath>): Map<ModulePath, ResourcePlatform>? {
+        if (modules.isEmpty()) return null
+        return modules.associateWith { module ->
+            val sourceSets = dev.robdoes.kmpresources.catalog.edit.ProjectModules.directory(project, module)?.findChild("src")?.children.orEmpty()
+            if (sourceSets.any { it.findChild(ResourcePlatform.COMPOSE.resourceDirName) != null }) ResourcePlatform.COMPOSE else ResourcePlatform.ANDROID
+        }
+    }
+
     private class Snapshot(
         val baseFile: VirtualFile,
         val localeFiles: List<VirtualFile>,
@@ -232,6 +245,7 @@ internal class KmpCatalogService(private val project: Project, private val scope
         val localeSources: List<CatalogSource>,
         val rules: IgnoreRules,
         val ignoredFiles: List<IgnoredFile>,
+        val modulePlatforms: Map<ModulePath, ResourcePlatform>?,
     )
 
     override fun dispose() = Unit

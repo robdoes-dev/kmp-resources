@@ -66,3 +66,16 @@ are also compared with the default text in the catalog itself (`format-argument-
 [Validation](../catalog/validation.md)).
 
 ![The format argument inspection highlighting a call with a missing argument](../assets/screenshots/format-inspection.png)
+
+## Folding
+
+With *Settings → Tools → KMP Resources → Fold `Res.string.*` / `R.string.*` references* enabled, references in the
+editor are shown as their text, like Android Studio does for `R.string.*`:
+
+```kotlin
+Text(stringResource(Res.string.settings_title))   // shown as: Text(stringResource("Settings"))
+```
+
+The text comes from the *preview locale* (or the default locale). Plurals show their `other` form; arrays are not
+folded. Click a folded region to see the code.
+
