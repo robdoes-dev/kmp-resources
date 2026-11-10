@@ -9,25 +9,23 @@
     <depends>org.jetbrains.kotlin</depends>
 
     <description><![CDATA[
-    <p><b>KMP Resources</b> is the essential productivity tool for Kotlin Multiplatform developers using Compose Resources. It replaces manual XML editing with a powerful, centralized workflow.</p>
+    <p><b>KMP Resources</b> manages the string resources of Kotlin Multiplatform and Android projects in <b>one central catalog</b> (<code>kmp-resources.yml</code>). The companion Gradle plugin generates the <code>strings.xml</code> files of every module from it; the IDE plugin is the editor.</p>
 
-    <h3>🚀 Core Features:</h3>
+    <h3>Catalog</h3>
     <ul>
-        <li><b>Visual Table Editor:</b> A clean, side-by-side view of all your strings, plurals, and arrays. Edit keys and values across all languages simultaneously.
-            <i>Shortcut: Press <b>Cmd+B</b> (Ctrl+B) on any resource reference to jump straight into the editor.</i></li>
-        <li><b>Smart Locale Management:</b> Add new languages via a searchable popup (supports flag emojis and BCP 47 tags). The plugin automatically generates the required <code>values-***</code> directories and XML files across all modules.</li>
-        <li><b>Safe Key Renaming:</b> Rename a key in the table and the plugin instantly refactors all Kotlin usages (<code>Res.string.*</code>) and handles necessary imports project-wide.</li>
-        <li><b>Generate on the Fly:</b> Type a non-existent key in Kotlin, hit <b>Alt+Enter</b>, and instantly create the XML tag and trigger a Gradle resync without leaving the file.</li>
+        <li><b>Catalog table:</b> all strings, plurals and arrays of all modules with every translation, searchable and filterable (problems, name clashes, duplicates, unused keys, ignored files).</li>
+        <li><b>Edit dialog:</b> name, type, modules, translator context and the values of every locale, validated live with the same rules as the Gradle build.</li>
+        <li><b>Safe renaming:</b> renaming a key updates all <code>Res.*</code> references and imports, in one undoable step; the affected modules are regenerated in the background.</li>
+        <li><b>Import:</b> projects without a catalog can import their existing <code>strings.xml</code> files with one click.</li>
     </ul>
 
-    <h3>🛡️ Quality & Diagnostics:</h3>
+    <h3>In the code</h3>
     <ul>
-        <li><b>Format Argument Linter:</b> Real-time IDE highlighting for missing or mismatched format arguments (like <code>%1$s</code>) in your Kotlin code.</li>
-        <li><b>Project Health Toolwindow:</b> A dedicated view to detect <b>missing translations</b> and <b>unused keys</b> across your entire project structure.</li>
-        <li><b>Duplicate Key Detector:</b> Prevents build errors by identifying duplicate resource keys within the same file.</li>
+        <li><b>Go to Declaration</b> (Cmd+B / Ctrl+B) on <code>Res.string.*</code> opens the entry in the catalog.</li>
+        <li><b>Quick documentation</b> shows all translations, modules and the translator context.</li>
+        <li><b>Alt+Enter</b> on an unknown key creates the catalog entry, prefilled with name, type and module.</li>
+        <li><b>Format argument linter</b> for mismatched <code>%1$s</code> arguments.</li>
     </ul>
-
-    <p>Stop fighting XML files and start focusing on your code. Built for seamless integration with Compose Multiplatform.</p>
 ]]></description>
 
     <extensions defaultExtensionNs="com.intellij">
@@ -40,7 +38,6 @@
                 key="settings.display.name"
                 bundle="messages.KmpResourcesBundle"/>
         <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
-        <fileEditorProvider implementation="dev.robdoes.kmpresources.presentation.editor.KmpResourceEditorProvider"/>
         <gotoDeclarationHandler implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
         <intentionAction>
             <language>kotlin</language>
@@ -73,13 +70,9 @@
         <toolWindow id="KMP Resources"
                     anchor="bottom"
                     icon="/icons/toolWindowIcon.svg"
-                    factoryClass="dev.robdoes.kmpresources.presentation.toolwindow.KmpResourcesToolWindowFactory"
+                    factoryClass="dev.robdoes.kmpresources.catalog.ui.KmpResourcesToolWindowFactory"
                     doNotActivateOnStart="true"
         />
-
-        <projectViewNodeDecorator
-                order="first"
-                implementation="dev.robdoes.kmpresources.presentation.view.KmpResourceProjectViewDecorator"/>
 
         <platform.backend.documentation.psiTargetProvider
                 id="kmpResourceDocProvider"
