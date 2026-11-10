@@ -18,6 +18,9 @@ import dev.robdoes.kmpresources.domain.model.ResourceSystemProject
 import dev.robdoes.kmpresources.domain.model.ResourceType
 
 /**
+ * Fallback documentation read from the XML definition, used when the project has no catalog or the resource comes
+ * from a file excluded by `.kmpresourcesignore`. Catalog entries use [CatalogDocumentationTarget].
+ *
  * Represents a documentation target associated with a specific XML tag and key name in the context of KMP (Kotlin Multiplatform) resources.
  *
  * This class is designed to generate documentation for a resource defined in an XML file, such as string resources, plurals,
@@ -114,15 +117,6 @@ internal class KmpDocumentationTarget(
             sb.append(DocumentationMarkup.SECTION_END)
             sb.append(DocumentationMarkup.SECTIONS_END)
         }
-
-        val linkText = KmpResourcesBundle.message("action.goto.kmp.resource.text")
-        sb.append(DocumentationMarkup.SECTIONS_START)
-        sb.append(DocumentationMarkup.SECTION_HEADER_START)
-        sb.append(KmpResourcesBundle.message("doc.popup.section.action"))
-        sb.append(DocumentationMarkup.SECTION_SEPARATOR)
-        sb.append("<a href='kmp_edit'>$linkText &rarr;</a>")
-        sb.append(DocumentationMarkup.SECTION_END)
-        sb.append(DocumentationMarkup.SECTIONS_END)
 
         return DocumentationResult.documentation(sb.toString())
     }

@@ -45,6 +45,20 @@ internal object ProjectModules {
     }
 
     /**
+     * The Gradle module that contains [file]: the nearest enclosing directory with a Gradle build file, or `null` if
+     * the file is outside the project. Only looks at the VFS, so it is cheap enough for navigation and hover.
+     */
+    fun moduleOf(project: Project, file: VirtualFile?): ModulePath? {
+        val root = project.basePath?.let { Path.of(it).normalize() } ?: return null
+        var dir = if (file?.isDirectory == true) file else file?.parent
+        while (dir != null) {
+            if (isGradleProjectDir(dir)) return toModulePath(root, Path.of(dir.path).normalize())
+            dir = dir.parent
+        }
+        return null
+    }
+
+    /**
      * Whether [file] is generated code (e.g. Compose's `String0.commonMain.kt` accessors) rather than a source the
      * user owns. Generated files must never be edited by a rename: the next Gradle run overwrites them, which breaks
      * undo ("files affected by this action have already been changed").

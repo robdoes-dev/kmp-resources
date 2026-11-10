@@ -38,6 +38,9 @@ import javax.swing.JComponent
  * @param catalog the current catalog, used for validation and conflict checks.
  * @param original the entry to edit, or `null` to create a new one.
  * @param availableModules all Gradle modules of the project (for the module chooser).
+ * @param preselectedModules modules of a new entry.
+ * @param initialName name of a new entry (e.g. taken from an unresolved `Res.string.<name>` in code).
+ * @param initialType type of a new entry.
  */
 internal class CatalogEntryDialog(
     private val project: Project,
@@ -45,11 +48,13 @@ internal class CatalogEntryDialog(
     private val original: CatalogEntry?,
     private val availableModules: List<ModulePath>,
     preselectedModules: List<ModulePath> = emptyList(),
+    initialName: String = "",
+    initialType: ResourceType? = null,
 ) : DialogWrapper(project) {
 
-    private val nameField = JBTextField(original?.name.orEmpty(), 40)
+    private val nameField = JBTextField(original?.name ?: initialName, 40)
     private val typeBox = ComboBox(ResourceType.entries.toTypedArray()).apply {
-        selectedItem = original?.type ?: ResourceType.STRING
+        selectedItem = original?.type ?: initialType ?: ResourceType.STRING
         isEnabled = original == null // changing the type of an existing resource would break code references
         renderer = SimpleListCellRenderer.create("") { it.yamlName }
     }
@@ -101,7 +106,7 @@ internal class CatalogEntryDialog(
     }
 
     override fun getPreferredFocusedComponent(): JComponent =
-        if (original == null) nameField else valueAreas[catalog.defaultLocale] ?: nameField
+        if (original == null && nameField.text.isBlank()) nameField else valueAreas[catalog.defaultLocale] ?: nameField
 
     private fun chooseModules() {
         val chooser = ModuleChooserDialog(project, availableModules, modules, nameField.text.ifBlank { "…" })

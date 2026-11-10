@@ -14,6 +14,13 @@ import dev.robdoes.kmpresources.catalog.edit.CatalogEdit
 import dev.robdoes.kmpresources.catalog.edit.CatalogEditor
 import dev.robdoes.kmpresources.catalog.edit.CatalogEntryDialog
 import dev.robdoes.kmpresources.catalog.edit.EditResult
+import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
+import dev.robdoes.kmpresources.catalog.CatalogNavigation
+import dev.robdoes.kmpresources.core.model.LocaleTag
+import com.intellij.openapi.ui.InputValidator
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.ui.SimpleTextAttributes
 import dev.robdoes.kmpresources.catalog.edit.ModuleChooserDialog
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import java.awt.event.KeyEvent
@@ -99,6 +106,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
     private var baseFile: VirtualFile? = null
     private var catalog: Catalog? = null
     private var usageJob: Job? = null
+    private var pendingSelection: KmpCatalogService.SelectionRequest? = null
 
     init {
         table.setShowGrid(false)
@@ -155,12 +163,20 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         })
 
         service.observe(parent, ::render)
+        service.observeSelection(parent) { request ->
+            pendingSelection = request
+            applyPendingSelection()
+        }
     }
 
     private fun render(state: CatalogState) {
         when (state) {
             CatalogState.Loading -> showEmpty(message("catalog.loading"))
-            is CatalogState.Missing -> showEmpty(message("catalog.missing.title"), message("catalog.missing.hint"))
+            is CatalogState.Missing -> {
+                catalog = null
+                showEmpty(message("catalog.missing.title"), message("catalog.missing.hint"))
+                table.emptyText.appendLine(message("catalog.missing.import"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { importCatalog() }
+            }
             is CatalogState.Invalid -> {
                 baseFile = state.baseFile
                 showEmpty(message("catalog.invalid.title", state.problems.size), state.problems.firstOrNull()?.toString())
@@ -175,7 +191,41 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
                 restoreSelection(selected)
                 updateCount()
                 if (model.filter == CatalogFilter.UNUSED) computeUsages()
+                applyPendingSelection()
             }
+        }
+    }
+
+    /** Selects the entry requested via [CatalogNavigation.show] once the catalog is loaded. */
+    private fun applyPendingSelection() {
+        val request = pendingSelection ?: return
+        if (catalog == null) return
+        // An entry that no longer exists (renamed meanwhile) is dropped instead of waiting forever.
+        if (select(request.entryId)) table.requestFocusInWindow()
+        pendingSelection = null
+        service.consumeSelection(request)
+    }
+
+    /** Asks for the default locale and creates the catalog from the existing XML files via Gradle. */
+    private fun importCatalog() {
+        val input = Messages.showInputDialog(
+            project,
+            message("catalog.import.prompt"),
+            message("catalog.import.title"),
+            Messages.getQuestionIcon(),
+            DEFAULT_IMPORT_LOCALE,
+            object : InputValidator {
+                override fun checkInput(text: String?) = text != null && LocaleTag.parseOrNull(text.trim()) != null
+                override fun canClose(text: String?) = checkInput(text)
+            },
+        ) ?: return
+        val locale = LocaleTag.parse(input.trim())
+        notify(message("catalog.import.started"), NotificationType.INFORMATION)
+        GradleResourceSync.importCatalog(project, locale) { success ->
+            val root = project.basePath?.let { LocalFileSystem.getInstance().findFileByPath(it) }
+            root?.let { VfsUtil.markDirtyAndRefresh(true, true, false, it) }
+            service.requestReload()
+            if (!success) notify(message("catalog.import.failed"), NotificationType.WARNING)
         }
     }
 
@@ -237,18 +287,23 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         }
     }
 
-    /** Selects the entry [id], switching to "All entries" if the current filter hides it. */
-    private fun select(id: String) {
+    /**
+     * Selects the entry [id], switching to "All entries" if the current filter hides it.
+     *
+     * @return whether the entry exists.
+     */
+    private fun select(id: String): Boolean {
         var modelIndex = model.indexOf(id)
         if (modelIndex < 0) {
             filter.item = CatalogFilter.ALL
             search.text = ""
             modelIndex = model.indexOf(id)
         }
-        if (modelIndex < 0) return
+        if (modelIndex < 0) return false
         val viewIndex = table.convertRowIndexToView(modelIndex)
         table.setRowSelectionInterval(viewIndex, viewIndex)
         table.scrollRectToVisible(table.getCellRect(viewIndex, 0, true))
+        return true
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -414,6 +469,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
     private companion object {
         const val NOTIFICATION_GROUP = "KMP Resources"
         const val MAX_LISTED = 10
+        const val DEFAULT_IMPORT_LOCALE = "en-US"
 
         /** Red warning triangle for name clashes. */
         val CLASH_ICON: Icon = IconUtil.colorize(AllIcons.General.Warning, JBColor.RED)

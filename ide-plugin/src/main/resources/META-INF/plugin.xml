@@ -96,13 +96,13 @@
                 popup="true">
 
             <action
-                    id="toolbar.open.editor"
-                    class="dev.robdoes.kmpresources.presentation.toolbar.KmpOpenResourceEditorAction"
-                    icon="AllIcons.FileTypes.Xml"/>
+                    id="toolbar.open.catalog"
+                    class="dev.robdoes.kmpresources.catalog.ui.OpenCatalogAction"
+                    icon="AllIcons.Nodes.ResourceBundle"/>
 
             <action
                     id="toolbar.sync"
-                    class="dev.robdoes.kmpresources.presentation.toolbar.KmpRunGradleSyncAction"
+                    class="dev.robdoes.kmpresources.catalog.ui.SyncCatalogAction"
                     icon="AllIcons.Actions.Refresh"/>
 
             <add-to-group group-id="MainToolbarRight" anchor="last"/>

@@ -106,6 +106,31 @@ internal class KmpCatalogService(private val project: Project, private val scope
         return job
     }
 
+    /**
+     * Entry the catalog table should select next. A state flow (not an event), so a request made before the tool
+     * window content exists is picked up as soon as the table is created; the table clears it via [consumeSelection].
+     */
+    private val _selectionRequest = MutableStateFlow<SelectionRequest?>(null)
+
+    /** Asks the catalog table to select [entryId]; see [CatalogNavigation.show]. */
+    fun requestSelection(entryId: String) {
+        _selectionRequest.value = SelectionRequest(entryId)
+    }
+
+    /** Calls [onRequest] on the EDT for every selection request until [parent] is disposed. */
+    fun observeSelection(parent: Disposable, onRequest: (SelectionRequest) -> Unit) {
+        val job = scope.launch(Dispatchers.EDT) { _selectionRequest.collect { request -> request?.let(onRequest) } }
+        Disposer.register(parent) { job.cancel() }
+    }
+
+    /** Marks [request] as handled, unless a newer one arrived meanwhile. */
+    fun consumeSelection(request: SelectionRequest) {
+        _selectionRequest.compareAndSet(request, null)
+    }
+
+    /** A request to select an entry; identity-based, so asking for the same entry twice selects it again. */
+    class SelectionRequest(val entryId: String)
+
     /** Asks for a reload; cheap and safe to call from any thread. */
     fun requestReload() {
         reloadRequests.tryEmit(Unit)

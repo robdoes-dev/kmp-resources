@@ -8,18 +8,35 @@ import com.intellij.openapi.externalSystem.service.execution.ProgressExecutionMo
 import com.intellij.openapi.externalSystem.task.TaskCallback
 import com.intellij.openapi.externalSystem.util.ExternalSystemUtil
 import com.intellij.openapi.project.Project
+import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 
 /**
- * Runs `kmpResourcesSync -Pmod=…` for the given modules in the background, like a Gradle task started from the
- * Gradle tool window. Only the affected modules are regenerated.
+ * Runs the KMP Resources Gradle tasks in the background, like a task started from the Gradle tool window.
+ *
+ * Callbacks run on a background thread.
  */
 internal object GradleResourceSync {
 
     private val GRADLE = ProjectSystemId("GRADLE")
 
+    /** Runs `kmpResourcesSync -Pmod=…`: only the given modules are regenerated. */
     fun sync(project: Project, modules: Collection<ModulePath>, onDone: (Boolean) -> Unit = {}) {
         if (modules.isEmpty()) return
+        run(project, "kmpResourcesSync", "-Pmod=" + modules.distinct().sorted().joinToString(",") { it.value }, onDone)
+    }
+
+    /** Runs `kmpResourcesSync` for all modules. */
+    fun syncAll(project: Project, onDone: (Boolean) -> Unit = {}) = run(project, "kmpResourcesSync", "", onDone)
+
+    /**
+     * Runs `kmpResourcesImport --apply`, which creates the catalog from the existing XML files. The task only applies
+     * the import if regenerating reproduces every original file, and backs up every touched file first.
+     */
+    fun importCatalog(project: Project, defaultLocale: LocaleTag, onDone: (Boolean) -> Unit = {}) =
+        run(project, "kmpResourcesImport --default-locale=${defaultLocale.value} --apply", "", onDone)
+
+    private fun run(project: Project, task: String, scriptParameters: String, onDone: (Boolean) -> Unit) {
         if (ApplicationManager.getApplication().isUnitTestMode) {
             onDone(true)
             return
@@ -27,8 +44,9 @@ internal object GradleResourceSync {
         val basePath = project.basePath ?: return
         val settings = ExternalSystemTaskExecutionSettings().apply {
             externalProjectPath = basePath
-            taskNames = listOf("kmpResourcesSync")
-            scriptParameters = "-Pmod=" + modules.distinct().sorted().joinToString(",") { it.value }
+            // Task options (--apply) must follow the task name, so they are part of the task string.
+            taskNames = task.split(' ')
+            this.scriptParameters = scriptParameters
             externalSystemIdString = GRADLE.id
         }
         ExternalSystemUtil.runTask(
