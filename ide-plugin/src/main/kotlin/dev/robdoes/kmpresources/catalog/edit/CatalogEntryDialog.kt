@@ -176,7 +176,7 @@ internal class CatalogEntryDialog(
                 Codes.NO_MODULES -> modulesLabel
                 else -> null
             }
-            val info = ValidationInfo(problem.message.removePrefix("'${entry.id}' "), component)
+            val info = ValidationInfo(problem.message.removePrefix("'${entry.id}' ").replaceFirstChar { it.uppercase() }, component)
             if (problem.severity == CatalogProblem.Severity.ERROR) info else info.asWarning().withOKEnabled()
         }
     }
