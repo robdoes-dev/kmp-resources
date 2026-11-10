@@ -4,6 +4,7 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.externalSystem.util.ExternalSystemApiUtil
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.GeneratedSourcesFilter
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
@@ -42,6 +43,29 @@ internal object ProjectModules {
         if (dirs.isEmpty()) return GlobalSearchScope.EMPTY_SCOPE
         return GlobalSearchScopesCore.directoriesScope(project, true, *dirs.toTypedArray())
     }
+
+    /**
+     * Whether [file] is generated code (e.g. Compose's `String0.commonMain.kt` accessors) rather than a source the
+     * user owns. Generated files must never be edited by a rename: the next Gradle run overwrites them, which breaks
+     * undo ("files affected by this action have already been changed").
+     *
+     * Detected via the IDE's generated-sources filters and, as a fallback, by a `build` directory that sits directly
+     * inside a Gradle project directory (so a source package named `build` is not affected).
+     */
+    fun isGenerated(project: Project, file: VirtualFile): Boolean {
+        if (GeneratedSourcesFilter.isGeneratedSourceByAnyFilter(file, project)) return true
+        var dir = file.parent
+        while (dir != null) {
+            if (dir.name == "build" && dir.parent?.let(::isGradleProjectDir) == true) return true
+            dir = dir.parent
+        }
+        return false
+    }
+
+    private fun isGradleProjectDir(dir: VirtualFile): Boolean =
+        GRADLE_BUILD_FILES.any { dir.findChild(it) != null }
+
+    private val GRADLE_BUILD_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle")
 
     private fun toModulePath(root: Path, dir: Path): ModulePath? {
         if (!dir.startsWith(root)) return null

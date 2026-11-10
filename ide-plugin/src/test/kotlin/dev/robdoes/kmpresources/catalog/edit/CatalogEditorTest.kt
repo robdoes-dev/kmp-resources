@@ -1,6 +1,8 @@
 package dev.robdoes.kmpresources.catalog.edit
 
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
@@ -82,6 +84,60 @@ internal class CatalogEditorTest : BasePlatformTestCase() {
         assertTrue(screenPath.isNotEmpty())
 
         assertTrue(loaded { ":app/new_title" in it.catalog.entries }.catalog.entries.containsKey(":app/new_title"))
+    }
+
+    fun testRenameSkipsGeneratedAccessorsInBuildDirectory() {
+        val generatedSource = """
+            package app.generated.resources
+
+            val Res.string.old_title: StringResource get() = TODO()
+        """.trimIndent()
+        runInEdtAndWait {
+            myFixture.addFileToProject("app/build.gradle.kts", "")
+            myFixture.addFileToProject("app/build/generated/compose/resourceGenerator/kotlin/String0.commonMain.kt", generatedSource)
+            myFixture.addFileToProject("app/src/build/Uses.kt", "fun t() = Res.string.old_title")
+        }
+        val old = loaded().catalog.entries.getValue(":app/old_title")
+
+        val result = runBlocking { editor().apply(CatalogEdit.Upsert(old, old.copy(id = ":app/new_title", name = "new_title"))) }
+
+        assertEquals("only the source file, not the generated one", 1, (result as EditResult.Applied).renamedReferences)
+        val texts = runBlocking {
+            readAction {
+                listOf("app/build/generated/compose/resourceGenerator/kotlin/String0.commonMain.kt", "app/src/build/Uses.kt")
+                    .map { myFixture.psiManager.findFile(myFixture.tempDirFixture.getFile(it)!!)!!.text }
+            }
+        }
+        assertEquals("generated accessors stay untouched", generatedSource, texts[0])
+        assertTrue("a source package named 'build' is still renamed", texts[1].contains("Res.string.new_title"))
+    }
+
+    fun testUndoRestoresCatalogAndCodeOfARename() {
+        val screen = "fun title() = Res.string.old_title"
+        runInEdtAndWait { myFixture.addFileToProject("app/Undo.kt", screen) }
+        val old = loaded().catalog.entries.getValue(":app/old_title")
+        runBlocking { editor().apply(CatalogEdit.Upsert(old, old.copy(id = ":app/new_title", name = "new_title"))) }
+
+        runInEdtAndWait {
+            val undo = UndoManager.getInstance(project)
+            assertTrue(undo.isUndoAvailable(null))
+            undo.undo(null)
+        }
+
+        val (yaml, kotlin) = runBlocking {
+            readAction {
+                val catalogDoc = FileDocumentManager.getInstance()
+                    .getDocument(LocalFileSystem.getInstance().findFileByNioFile(catalogFile)!!)!!.text
+                // Read the document, not the PSI: undo changes documents, PSI is only committed later.
+                catalogDoc to FileDocumentManager.getInstance().getDocument(myFixture.tempDirFixture.getFile("app/Undo.kt")!!)!!.text
+            }
+        }
+        assertTrue(yaml, yaml.contains("\":app/old_title\":"))
+        assertFalse(yaml, yaml.contains("new_title"))
+        assertEquals(screen, kotlin)
+        // The undo hook saves the restored catalog so Gradle regenerates from it.
+        runInEdtAndWait { com.intellij.util.ui.UIUtil.dispatchAllInvocationEvents() }
+        assertTrue(Files.readString(catalogFile).contains("\":app/old_title\":"))
     }
 
     fun testValueEditKeepsOtherEntriesAndRejectsStaleEdits() {

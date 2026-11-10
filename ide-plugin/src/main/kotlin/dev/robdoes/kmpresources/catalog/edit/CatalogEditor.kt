@@ -1,6 +1,10 @@
 package dev.robdoes.kmpresources.catalog.edit
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.smartReadAction
+import com.intellij.openapi.command.undo.BasicUndoableAction
+import com.intellij.openapi.command.undo.DocumentReferenceManager
+import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.command.writeCommandAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -77,10 +81,12 @@ internal class CatalogEditor(
         val rename = (edit as? CatalogEdit.Upsert)?.takeIf { it.old != null && it.old.name != it.new.name }
         val references = rename?.let { findReferencingFiles(it.old!!) }.orEmpty()
 
+        val affected = affectedModules(edit)
         writeCommandAction(project, edit.commandName) {
             val documents = PsiDocumentManager.getInstance(project)
             documents.commitAllDocuments()
-            writeCatalogFiles(state, fileNames, files)
+            val catalogFiles = writeCatalogFiles(state, fileNames, files)
+            registerResyncOnUndo(catalogFiles, affected)
             if (rename != null) {
                 val factory = KtPsiFactory(project)
                 val old = rename.old!!
@@ -95,9 +101,38 @@ internal class CatalogEditor(
         }
 
         KmpCatalogService.getInstance(project).requestReload()
-        val affected = affectedModules(edit)
         if (KmpResourcesSettings.getInstance().state.autoSyncAfterSave) GradleResourceSync.sync(project, affected)
         return EditResult.Applied(affected, references.size)
+    }
+
+    /**
+     * Must run inside the write command. Adds an undoable action bound to the catalog documents, so that undo and
+     * redo of this command bring the generated XML back in line with the catalog.
+     *
+     * The XML is written by Gradle outside the command and therefore not part of the undo group. Without this hook,
+     * undo would revert catalog and code but leave the renamed key in the XML, so the code no longer compiles.
+     */
+    private fun registerResyncOnUndo(catalogFiles: List<VirtualFile>, modules: List<ModulePath>) {
+        if (catalogFiles.isEmpty() || modules.isEmpty()) return
+        val references = catalogFiles.map { DocumentReferenceManager.getInstance().create(it) }.toTypedArray()
+        UndoManager.getInstance(project).undoableActionPerformed(object : BasicUndoableAction(*references) {
+            override fun undo() = scheduleResync(catalogFiles, modules)
+            override fun redo() = scheduleResync(catalogFiles, modules)
+        })
+    }
+
+    /**
+     * Runs after the whole undo/redo has finished: saves the restored catalog (Gradle reads it from disk), reloads
+     * the table and regenerates the affected modules.
+     */
+    private fun scheduleResync(catalogFiles: List<VirtualFile>, modules: List<ModulePath>) {
+        ApplicationManager.getApplication().invokeLater({
+            val documentManager = FileDocumentManager.getInstance()
+            catalogFiles.filter { it.isValid }.mapNotNull { documentManager.getCachedDocument(it) }
+                .forEach { documentManager.saveDocument(it) }
+            KmpCatalogService.getInstance(project).requestReload()
+            if (KmpResourcesSettings.getInstance().state.autoSyncAfterSave) GradleResourceSync.sync(project, modules)
+        }, project.disposed)
     }
 
     /** The catalog after [edit], or `null` if the edit no longer fits (e.g. the entry was changed meanwhile). */
@@ -126,7 +161,8 @@ internal class CatalogEditor(
         val pointers = SmartPointerManager.getInstance(project)
         val result = mutableListOf<SmartPsiElementPointer<KtFile>>()
         PsiSearchHelper.getInstance(project).processAllFilesWithWord(accessor, referenceScope(project, old.modules), { psiFile ->
-            if (psiFile.fileType == KotlinFileType.INSTANCE) {
+            // Generated accessors (build/generated/...) are rewritten by the next Gradle run, never by us.
+            if (psiFile.fileType == KotlinFileType.INSTANCE && !ProjectModules.isGenerated(project, psiFile.virtualFile)) {
                 (psiManager.findFile(psiFile.virtualFile) as? KtFile)?.let { result += pointers.createSmartPsiElementPointer(it) }
             }
             true
@@ -134,18 +170,24 @@ internal class CatalogEditor(
         result
     }
 
-    /** Must run inside a write command. Creates, updates and deletes catalog files as needed. */
-    private fun writeCatalogFiles(state: CatalogState.Loaded, fileNames: CatalogFileNames, files: Map<String, String>) {
+    /**
+     * Must run inside a write command. Creates, updates and deletes catalog files as needed.
+     *
+     * @return the catalog files that exist after writing.
+     */
+    private fun writeCatalogFiles(state: CatalogState.Loaded, fileNames: CatalogFileNames, files: Map<String, String>): List<VirtualFile> {
         val dir = state.baseFile.parent
         val documentManager = FileDocumentManager.getInstance()
         // Locale files that the new layout no longer uses (e.g. switched back to inline).
         (listOf(state.baseFile) + state.localeFiles).filter { it.isValid && it.name !in files && fileNames.isCatalogFile(it.name) }
             .forEach { it.delete(this) }
-        files.forEach { (name, content) ->
+        return files.map { (name, content) ->
             val file: VirtualFile = dir.findChild(name) ?: dir.createChildData(this, name)
-            val document = documentManager.getDocument(file) ?: return@forEach
-            replaceMinimal(document, content)
-            documentManager.saveDocument(document) // Gradle reads the file from disk
+            documentManager.getDocument(file)?.let { document ->
+                replaceMinimal(document, content)
+                documentManager.saveDocument(document) // Gradle reads the file from disk
+            }
+            file
         }
     }
 
