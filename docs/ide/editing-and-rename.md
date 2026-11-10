@@ -93,6 +93,33 @@ again, so XML, accessors and code are consistent after an undo – and after a r
     non-transitive `R` classes. String values that reference other strings (`@string/…` inside a value) are kept as
     they are.
 
+## Merging
+
+Select two or more entries of the same type (for example the rows of a *name clash* or of *duplicate values*) and
+choose *Merge Entries…* in the toolbar or context menu. The dialog shows:
+
+- the **name** of the merged entry – one of the existing names or a new one;
+- the resulting **id**: the plain name if the entry is shared by several modules, `:module/name` otherwise;
+- the **modules**: all modules of the merged entries;
+- every **locale**: where the entries agree, the value is taken over; where they differ, you choose which value to
+  keep.
+
+The result is validated like in the edit dialog. Merging replaces the entries by the new one and renames every code
+reference to the other names (Kotlin `Res.*` / `R.*` and Android XML, like a [rename](#renaming)) – in one undoable
+step; the affected modules are regenerated.
+
+## Locales
+
+*Manage Locales…* in the catalog toolbar lists the locales with the number of translations each has. Locales that
+Compose Multiplatform cannot express as a folder qualifier are marked.
+
+- **Add:** enter a BCP 47 tag such as `fr`, `de-AT` or `pt-BR`.
+- **Remove:** a warning shows how many translations in how many modules will be deleted; type the locale code to
+  confirm. The default locale cannot be removed.
+
+Changes are applied together on *Apply* as one undoable step, and all modules are regenerated – the generated
+`values-<locale>` files of a removed locale are deleted by the sync (with a backup).
+
 ## Deleting
 
 Select one or more rows and press <kbd>Delete</kbd> (or use the toolbar or context menu). A confirmation lists the

@@ -18,8 +18,8 @@ edits. See [Manual edits](gradle/generation.md#manual-edits).
 
 The catalog is meant to be edited in the IDE, which validates as you type and writes a canonical, diff-friendly
 form. The format is documented and readable, so reviewing it in pull requests or resolving a merge conflict by hand
-is fine – the parser is strict and tells you exactly which line is wrong. A few things, such as the list of
-`locales:`, currently have to be edited in the file (IDE support is [planned](roadmap.md)).
+is fine – the parser is strict and tells you exactly which line is wrong. Everything, including the list of
+locales, can be changed in the IDE.
 
 ## Does KMP Resources replace Compose Multiplatform resources?
 
@@ -46,9 +46,10 @@ checked for collisions with catalog entries.
 
 ## How do I add a new language?
 
-Add the locale to `locales:` in `kmp-resources.yml`. The new locale appears as a column in the catalog table and
-every entry is reported as *missing translation* until it is translated. Untranslated entries fall back to the
-default text, so nothing breaks. An IDE action for adding and removing locales is [planned](roadmap.md).
+In the catalog toolbar, choose *Manage Locales…* and add the BCP 47 tag (for example `fr` or `pt-BR`). The new locale
+appears as a column in the catalog table and every entry is reported as *missing translation* until it is
+translated. Untranslated entries fall back to the default text, so nothing breaks. See
+[Editing → Locales](ide/editing-and-rename.md#locales).
 
 ## How do I verify everything in CI?
 

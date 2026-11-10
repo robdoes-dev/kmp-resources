@@ -5,12 +5,9 @@ date – follow the [issues](https://github.com/Robert-P-M/kmp_resources/issues)
 
 ## Next
 
-- **Merge entries** – select several rows (name clashes or duplicate values) and merge them into one entry,
-  including the rename of all code references.
-- **Locale management in the IDE** – add a locale; remove a locale with a warning that shows how many translations
-  are affected and asks you to type the locale code to confirm.
-- **Ignore files from the IDE** – mark a resource XML as ignored directly from the catalog or from a list of the
-  project's resource files, instead of editing `.kmpresourcesignore` by hand.
+- **Merge from the detail pane** – a "Merge" link next to name clashes and duplicate values (merging selected rows
+  is already available).
+- **Changing the default locale** in the IDE.
 - **Manual edits in XML** – an inspection on generated files that were edited by hand, with quick fixes to move the
   change into the catalog or discard it.
 - **External changes** – a banner when the catalog changed outside the IDE (Git checkout, another tool) with an

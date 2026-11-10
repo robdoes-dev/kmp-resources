@@ -17,6 +17,7 @@ import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.yaml.CatalogFileNames
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter
@@ -42,6 +43,22 @@ internal sealed interface CatalogEdit {
     /** Removes [entries] from the catalog. Code references are not touched (the IDE marks them as unresolved). */
     data class Delete(val entries: List<CatalogEntry>) : CatalogEdit {
         override val commandName: String get() = message("catalog.command.delete", entries.size)
+    }
+
+    /**
+     * Replaces [sources] by the single entry [result] (same type, all their modules). Code references to sources
+     * with another name than [result] are renamed to it.
+     */
+    data class Merge(val sources: List<CatalogEntry>, val result: CatalogEntry) : CatalogEdit {
+        override val commandName: String get() = message("catalog.command.merge", sources.size, result.name)
+    }
+
+    /**
+     * Adds and removes locales. Removing a locale deletes its translations from every entry; the default locale
+     * cannot be removed. The generated `values-<locale>` files disappear with the next sync.
+     */
+    data class ChangeLocales(val add: List<LocaleTag>, val remove: List<LocaleTag>) : CatalogEdit {
+        override val commandName: String get() = message("catalog.command.locales", (add.map { "+$it" } + remove.map { "−$it" }).joinToString(" "))
     }
 }
 
@@ -76,17 +93,17 @@ internal class CatalogEditor(
         val fileNames = CatalogFileNames(state.baseFile.nameWithoutExtension)
         val files = CatalogWriter(fileNames).write(updated)
 
-        val rename = (edit as? CatalogEdit.Upsert)?.takeIf { it.old != null && it.old.name != it.new.name }
-        val references = rename?.let { findReferences(it.old!!) }.orEmpty()
+        // Entries whose code references follow a new name, resolved before the write command.
+        val renames = renamesOf(edit).map { (entry, newName) -> Triple(entry, newName, findReferences(entry)) }
 
-        val affected = affectedModules(edit)
+        val affected = affectedModules(edit, catalog)
         var renamed = 0
         writeCommandAction(project, edit.commandName) {
             val documents = PsiDocumentManager.getInstance(project)
             documents.commitAllDocuments()
             val catalogFiles = writeCatalogFiles(state, fileNames, files)
             registerResyncOnUndo(catalogFiles, affected)
-            if (rename != null) renamed = ResourceReferences.rename(project, references, rename.old!!, rename.new.name)
+            renames.forEach { (entry, newName, references) -> renamed += ResourceReferences.rename(project, references, entry, newName) }
             documents.commitAllDocuments()
         }
 
@@ -137,11 +154,43 @@ internal class CatalogEditor(
             }
         }
         is CatalogEdit.Delete -> catalog.copy(entries = catalog.entries - edit.entries.map { it.id }.toSet())
+        is CatalogEdit.Merge -> {
+            val sourceIds = edit.sources.map { it.id }.toSet()
+            when {
+                edit.sources.size < 2 || edit.sources.any { catalog.entries[it.id] != it } -> null
+                edit.sources.any { it.type != edit.result.type } -> null
+                edit.result.id in catalog.entries && edit.result.id !in sourceIds -> null
+                else -> catalog.copy(entries = (catalog.entries - sourceIds + (edit.result.id to edit.result)).toSortedMap())
+            }
+        }
+        is CatalogEdit.ChangeLocales -> when {
+            catalog.defaultLocale in edit.remove -> null
+            edit.add.any { it in catalog.locales } || edit.remove.any { it !in catalog.locales } -> null
+            else -> {
+                val removed = edit.remove.toSet()
+                catalog.copy(
+                    locales = catalog.locales.filterNot { it in removed } + edit.add,
+                    entries = catalog.entries.mapValues { (_, entry) ->
+                        if (entry.values.keys.none { it in removed }) entry else entry.copy(values = entry.values.filterKeys { it !in removed })
+                    }.toSortedMap(),
+                )
+            }
+        }
     }
 
-    private fun affectedModules(edit: CatalogEdit): List<ModulePath> = when (edit) {
+    /** Entries of [edit] whose code references must be renamed, with their new name. */
+    private fun renamesOf(edit: CatalogEdit): List<Pair<CatalogEntry, String>> = when (edit) {
+        is CatalogEdit.Upsert -> listOfNotNull(edit.old?.takeIf { it.name != edit.new.name }?.let { it to edit.new.name })
+        is CatalogEdit.Merge -> edit.sources.filter { it.name != edit.result.name }.map { it to edit.result.name }
+        is CatalogEdit.Delete, is CatalogEdit.ChangeLocales -> emptyList()
+    }
+
+    private fun affectedModules(edit: CatalogEdit, catalog: Catalog): List<ModulePath> = when (edit) {
         is CatalogEdit.Upsert -> (edit.old?.modules.orEmpty() + edit.new.modules)
         is CatalogEdit.Delete -> edit.entries.flatMap { it.modules }
+        is CatalogEdit.Merge -> edit.sources.flatMap { it.modules } + edit.result.modules
+        // A locale change touches every generated module.
+        is CatalogEdit.ChangeLocales -> catalog.modules
     }.distinct().sorted()
 
     /** Code and XML references to [old] (see [ResourceReferences.find]), resolved before the write command. */

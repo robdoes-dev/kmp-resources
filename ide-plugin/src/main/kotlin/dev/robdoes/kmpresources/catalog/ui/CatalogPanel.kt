@@ -15,6 +15,8 @@ import dev.robdoes.kmpresources.catalog.edit.CatalogEditor
 import dev.robdoes.kmpresources.catalog.edit.CatalogEntryDialog
 import dev.robdoes.kmpresources.catalog.edit.EditResult
 import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
+import dev.robdoes.kmpresources.catalog.edit.LocalesDialog
+import dev.robdoes.kmpresources.catalog.edit.MergeEntriesDialog
 import dev.robdoes.kmpresources.catalog.CatalogNavigation
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import com.intellij.openapi.ui.InputValidator
@@ -127,6 +129,9 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
             panelAction(message("catalog.action.add"), AllIcons.General.Add, enabled = { catalog != null }) { edit(null) },
             panelAction(message("catalog.action.edit"), AllIcons.Actions.Edit, enabled = { table.selectedRowCount == 1 && selectedRow()?.ignored == null }) { edit(selectedRow()) },
             panelAction(message("catalog.action.delete"), AllIcons.General.Remove, enabled = { table.selectedRowCount > 0 && selectedEntries().isNotEmpty() }) { deleteSelected() },
+            panelAction(message("catalog.action.merge"), AllIcons.Vcs.Merge, enabled = { canMerge() }) { mergeSelected() },
+            com.intellij.openapi.actionSystem.Separator.getInstance(),
+            panelAction(message("catalog.action.locales"), AllIcons.General.Locate, enabled = { catalog != null }) { manageLocales() },
         )
         val actionToolbar = ActionManager.getInstance().createActionToolbar("KmpResourcesCatalog", actions, true).apply { targetComponent = table }
         PopupHandler.installPopupMenu(table, actions, "KmpResourcesCatalogPopup")
@@ -344,6 +349,27 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         val path = row.ignored?.files?.firstOrNull() ?: return
         val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByNioFile(java.nio.file.Path.of(root, path)) ?: return
         OpenFileDescriptor(project, file).navigate(true)
+    }
+
+    /** Two or more catalog entries of one type are selected. */
+    private fun canMerge(): Boolean {
+        val entries = selectedEntries()
+        return entries.size >= 2 && entries.map { it.type }.distinct().size == 1
+    }
+
+    /** Merges the selected entries into one, after the user picked name and values. */
+    private fun mergeSelected() {
+        val current = catalog ?: return
+        if (!canMerge()) return
+        val dialog = MergeEntriesDialog(project, current, selectedEntries())
+        if (dialog.showAndGet()) dialog.result?.let { save(CatalogEdit.Merge(selectedEntries(), it)) }
+    }
+
+    /** Adds or removes locales of the catalog. */
+    private fun manageLocales() {
+        val current = catalog ?: return
+        val dialog = LocalesDialog(project, current)
+        if (dialog.showAndGet()) dialog.result?.let(::save)
     }
 
     private fun deleteSelected() {

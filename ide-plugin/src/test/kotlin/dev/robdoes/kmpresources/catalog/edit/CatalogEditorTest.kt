@@ -184,6 +184,48 @@ internal class CatalogEditorTest : BasePlatformTestCase() {
         assertTrue(Files.readString(catalogFile).contains("\":app/old_title\":"))
     }
 
+    fun testMergeCombinesModulesAndRenamesReferencesOfTheOtherName() {
+        runInEdtAndWait {
+            myFixture.addFileToProject("app/Merge.kt", "fun a() = Res.string.old_title\nfun b() = Res.string.other")
+        }
+        val state = loaded()
+        val title = state.catalog.entries.getValue(":app/old_title")
+        val other = state.catalog.entries.getValue(":app/other")
+        val merged = title.copy(id = ":app/old_title", modules = listOf(dev.robdoes.kmpresources.core.model.ModulePath.parse(":app")))
+
+        val result = runBlocking { editor().apply(CatalogEdit.Merge(listOf(title, other), merged)) }
+
+        assertEquals("only references to the other name are renamed", 1, (result as EditResult.Applied).renamedReferences)
+        val yaml = Files.readString(catalogFile)
+        assertTrue(yaml, yaml.contains("\":app/old_title\":"))
+        assertFalse(yaml, yaml.contains("\":app/other\":"))
+        val kotlin = runBlocking { readAction { FileDocumentManager.getInstance().getDocument(myFixture.tempDirFixture.getFile("app/Merge.kt")!!)!!.text } }
+        assertEquals("fun a() = Res.string.old_title\nfun b() = Res.string.old_title", kotlin)
+    }
+
+    fun testMergeRejectsChangedSourcesAndMixedTypes() {
+        val state = loaded()
+        val title = state.catalog.entries.getValue(":app/old_title")
+        val other = state.catalog.entries.getValue(":app/other")
+        assertTrue(runBlocking { editor().apply(CatalogEdit.Merge(listOf(title, other.copy(context = "stale")), title)) } is EditResult.Rejected)
+        val plural = other.copy(type = dev.robdoes.kmpresources.core.model.ResourceType.PLURAL)
+        assertTrue(runBlocking { editor().apply(CatalogEdit.Merge(listOf(title, plural), title)) } is EditResult.Rejected)
+    }
+
+    fun testLocalesCanBeAddedAndRemovedButNotTheDefault() {
+        loaded()
+        val de = dev.robdoes.kmpresources.core.model.LocaleTag.parse("de-DE")
+        val fr = dev.robdoes.kmpresources.core.model.LocaleTag.parse("fr")
+        assertTrue(runBlocking { editor().apply(CatalogEdit.ChangeLocales(add = listOf(fr), remove = listOf(de))) } is EditResult.Applied)
+        val yaml = Files.readString(catalogFile)
+        assertTrue(yaml, yaml.contains("fr"))
+        assertFalse("translations of the removed locale are gone", yaml.contains("de-DE") || yaml.contains("Titel"))
+
+        val after = loaded { fr in it.catalog.locales }
+        val en = after.catalog.defaultLocale
+        assertTrue(runBlocking { editor().apply(CatalogEdit.ChangeLocales(add = emptyList(), remove = listOf(en))) } is EditResult.Rejected)
+    }
+
     fun testValueEditKeepsOtherEntriesAndRejectsStaleEdits() {
         val state = loaded()
         val other = state.catalog.entries.getValue(":app/other")

@@ -156,6 +156,30 @@
       "title": "Format arguments checked",
       "subtitle": "Mismatched %1$s / %1$d arguments are flagged in the code",
       "docs": "format-inspection"
+    },
+    {
+      "id": "24-merge-dialog",
+      "raw": "24-merge-dialog.png",
+      "title": "Merge duplicates in one step",
+      "subtitle": "Pick the name and the values - every code reference follows"
+    },
+    {
+      "id": "25-locales",
+      "raw": "25-locales.png",
+      "title": "Manage locales",
+      "subtitle": "Add a language, or remove one with a clear warning"
+    },
+    {
+      "id": "26-folding",
+      "raw": "26-folding.png",
+      "title": "Read texts, not keys",
+      "subtitle": "Res.string.* and R.string.* folded to the text of your preview locale"
+    },
+    {
+      "id": "27-ignore-context-menu",
+      "raw": "27-ignore-context-menu.png",
+      "title": "Ignore files from other tools",
+      "subtitle": "Right-click a resource XML - or pick files in the settings"
     }
   ]
 }
