@@ -153,6 +153,13 @@ internal class KmpCatalogService(private val project: Project, private val scope
     /** `<project>/.kmpresourcesignore` (shared with Gradle). */
     fun ignoreFilePath(): Path? = project.basePath?.let { Path.of(it).resolve(IgnoreRules.FILE_NAME) }
 
+    /** Whether [file] is the base catalog file or one of its locale files. */
+    fun isCatalogFile(file: VirtualFile): Boolean {
+        val catalog = catalogPath() ?: return false
+        val candidate = Path.of(file.path)
+        return candidate.parent == catalog.parent && fileNames().isCatalogFile(candidate.fileName.toString())
+    }
+
     private fun isCatalogPath(path: String): Boolean {
         val catalog = catalogPath() ?: return false
         val candidate = Path.of(path)

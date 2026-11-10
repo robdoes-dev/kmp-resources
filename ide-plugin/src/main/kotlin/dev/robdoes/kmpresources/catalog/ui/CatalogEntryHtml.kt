@@ -21,6 +21,9 @@ internal object CatalogEntryHtml {
     /** Link prefix used for entry links in [render] with `links = true`. */
     const val ENTRY_LINK = "entry:"
 
+    /** Link prefix for "merge these entries" in the detail view: `merge:<id>,<id>,…`. */
+    const val MERGE_LINK = "merge:"
+
     /**
      * @param links render other entry ids as hyperlinks (detail view) instead of plain text (tooltip).
      * @param includeOk render a short "no problems" note for rows without findings.
@@ -42,7 +45,7 @@ internal object CatalogEntryHtml {
                 title = message("catalog.detail.clash.title"),
                 color = JBColor.RED,
                 explanation = message("catalog.detail.clash.explanation", row.entry.name),
-                table = comparison(row.entry, row.clashVariants, locales, links),
+                table = comparison(row.entry, row.clashVariants, locales, links) + mergeLink(row.entry, row.clashVariants, links),
             )
         }
         if (row.duplicateEntries.isNotEmpty()) {
@@ -50,7 +53,7 @@ internal object CatalogEntryHtml {
                 title = message("catalog.detail.duplicates.title", row.duplicateEntries.size),
                 color = JBColor.BLUE,
                 explanation = message("catalog.detail.duplicates.explanation"),
-                table = comparison(row.entry, row.duplicateEntries, locales, links),
+                table = comparison(row.entry, row.duplicateEntries, locales, links) + mergeLink(row.entry, row.duplicateEntries, links),
             )
         }
         val shown = setOf(Codes.NAME_CLASH, Codes.MERGEABLE)
@@ -80,6 +83,13 @@ internal object CatalogEntryHtml {
                 .append(" · ").append(escape(row.entry.modules.joinToString()))
                 .append("</p></body></html>")
         }
+    }
+
+    /** "Merge these entries…" below a comparison table; only for entries of one type and only in the detail view. */
+    private fun mergeLink(entry: CatalogEntry, others: List<CatalogEntry>, links: Boolean): String {
+        val all = listOf(entry) + others
+        if (!links || all.map { it.type }.distinct().size != 1) return ""
+        return "<p><a href='$MERGE_LINK${escape(all.joinToString(",") { it.id })}'>${escape(message("catalog.detail.merge", all.size))}</a></p>"
     }
 
     private fun section(title: String, color: java.awt.Color, explanation: String, table: String): String =

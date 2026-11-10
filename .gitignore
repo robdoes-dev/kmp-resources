@@ -11,3 +11,4 @@ build
 # Screenshot workspace: raw IDE captures, shot list and rendered output (see tools/screenshots)
 /screenshots/
 /site/
+/MY_TODO.md

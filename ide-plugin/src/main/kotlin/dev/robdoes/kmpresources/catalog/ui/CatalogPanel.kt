@@ -101,7 +101,11 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         border = JBUI.Borders.empty(6)
         addHyperlinkListener { event ->
             if (event.eventType == HyperlinkEvent.EventType.ACTIVATED) {
-                event.description?.removePrefix(CatalogEntryHtml.ENTRY_LINK)?.let(::select)
+                val link = event.description.orEmpty()
+                when {
+                    link.startsWith(CatalogEntryHtml.MERGE_LINK) -> merge(link.removePrefix(CatalogEntryHtml.MERGE_LINK).split(','))
+                    link.startsWith(CatalogEntryHtml.ENTRY_LINK) -> select(link.removePrefix(CatalogEntryHtml.ENTRY_LINK))
+                }
             }
         }
     }
@@ -359,10 +363,16 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
 
     /** Merges the selected entries into one, after the user picked name and values. */
     private fun mergeSelected() {
+        if (canMerge()) merge(selectedEntries().map { it.id })
+    }
+
+    /** Merges the entries [ids] (from the selection or a detail-view link). */
+    private fun merge(ids: List<String>) {
         val current = catalog ?: return
-        if (!canMerge()) return
-        val dialog = MergeEntriesDialog(project, current, selectedEntries())
-        if (dialog.showAndGet()) dialog.result?.let { save(CatalogEdit.Merge(selectedEntries(), it)) }
+        val entries = ids.mapNotNull { current.entries[it] }
+        if (entries.size < 2 || entries.map { it.type }.distinct().size != 1) return
+        val dialog = MergeEntriesDialog(project, current, entries)
+        if (dialog.showAndGet()) dialog.result?.let { save(CatalogEdit.Merge(entries, it)) }
     }
 
     /** Adds or removes locales of the catalog. */
