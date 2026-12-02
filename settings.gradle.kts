@@ -16,4 +16,8 @@ include(
     ":core",
     ":gradle-plugin",
     ":ide-plugin",
+    ":screenshot-driver",
 )
+
+// Development-only IDE plugin that takes the documentation screenshots (tools/screenshots/run.sh).
+project(":screenshot-driver").projectDir = file("tools/screenshots/driver")
