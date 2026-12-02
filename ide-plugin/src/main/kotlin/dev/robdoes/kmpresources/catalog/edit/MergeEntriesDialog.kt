@@ -128,7 +128,7 @@ internal class MergeEntriesDialog(
             .filter { it.key == merged.id }
             .take(3)
             .map { problem ->
-                val info = ValidationInfo(problem.message.removePrefix("'${merged.id}' "), nameBox)
+                val info = ValidationInfo(problem.message.removePrefix("'${merged.id}' ").replaceFirstChar(Char::uppercaseChar), nameBox)
                 if (problem.severity == CatalogProblem.Severity.ERROR) info else info.asWarning().withOKEnabled()
             }
     }

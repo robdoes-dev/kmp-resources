@@ -92,9 +92,10 @@ internal object IgnoreFiles {
     }
 
     /** The current content of `.kmpresourcesignore` (including unsaved editor changes), or an empty string. */
-    fun read(project: Project): String {
-        val file = ignoreFile(project, create = false) ?: return ""
-        return FileDocumentManager.getInstance().getDocument(file)?.text ?: ""
+    fun read(project: Project): String = com.intellij.openapi.application.runReadAction {
+        // Read action: also called from Swing callbacks of the settings page, where newer IDEs hold no read lock.
+        val file = ignoreFile(project, create = false) ?: return@runReadAction ""
+        FileDocumentManager.getInstance().getDocument(file)?.text ?: ""
     }
 
     /** Replaces `.kmpresourcesignore` with [text] in one undoable command and saves it, so Gradle sees it. */

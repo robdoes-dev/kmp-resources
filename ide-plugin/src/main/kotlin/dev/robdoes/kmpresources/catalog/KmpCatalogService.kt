@@ -16,6 +16,7 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import dev.robdoes.kmpresources.core.ignore.IgnoreRules
 import dev.robdoes.kmpresources.core.ignore.IgnoredResources
@@ -75,7 +76,10 @@ internal class KmpCatalogService(private val project: Project, private val scope
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    val catalogEvents = events.filter { isCatalogPath(it.path) }
+                    // A rename reports the new path; renaming the catalog away must be noticed via the old one.
+                    val catalogEvents = events.filter {
+                        isCatalogPath(it.path) || (it is VFilePropertyChangeEvent && it.isRename && isCatalogPath(it.oldPath))
+                    }
                     if (catalogEvents.isEmpty()) return
                     // Refresh events are changes on disk by someone else (Git, another tool, an AI agent);
                     // the IDE's own writes go through documents and are saved, never refreshed.
