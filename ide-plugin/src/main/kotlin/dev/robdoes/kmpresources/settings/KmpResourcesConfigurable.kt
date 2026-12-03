@@ -13,10 +13,12 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.ui.CheckBoxList
 import com.intellij.ui.DocumentAdapter
 import com.intellij.util.ui.JBUI
+import dev.robdoes.kmpresources.catalog.CatalogLookup
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import dev.robdoes.kmpresources.catalog.ignore.IgnoreFiles
 import dev.robdoes.kmpresources.core.ignore.IgnoreRules
+import dev.robdoes.kmpresources.ide.folding.FoldingRefresh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
@@ -122,8 +124,13 @@ internal class KmpResourcesConfigurable(private val project: Project) :
             row { checkBox(message("settings.hover")).bindSelected(personal::showTranslationsOnHover).comment(message("settings.hover.comment")) }
             row { checkBox(message("settings.folding")).bindSelected(personal::foldResourceReferences) }
             row(message("settings.preview.locale")) {
-                textField()
-                    .bindText({ personal.previewLocale.orEmpty() }, { personal.previewLocale = it.trim().ifEmpty { null } })
+                // The catalog's locales as suggestions; still editable for a tag the catalog does not have yet.
+                val locales = CatalogLookup.loaded(project)?.catalog?.locales?.map { it.value }.orEmpty()
+                val cell = comboBox(listOf("") + locales).applyToComponent { isEditable = true }
+                fun typed() = (cell.component.editor.item as? String).orEmpty().trim()
+                cell.onReset { cell.component.selectedItem = personal.previewLocale.orEmpty() }
+                    .onIsModified { typed() != personal.previewLocale.orEmpty() }
+                    .onApply { personal.previewLocale = typed().ifEmpty { null } }
                     .comment(message("settings.preview.locale.comment"))
             }
         }
@@ -146,6 +153,8 @@ internal class KmpResourcesConfigurable(private val project: Project) :
 
     override fun apply() {
         super.apply()
+        // Folding and preview locale take effect in the open editors right away.
+        FoldingRefresh.all()
         // The catalog path may have changed.
         KmpCatalogService.getInstance(project).requestReload()
     }
