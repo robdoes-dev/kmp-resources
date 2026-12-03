@@ -134,7 +134,7 @@ makes the remaining usages easy to find. Deleting can be undone.
 
 ## Changes outside the IDE
 
-When the catalog changes on disk without the IDE – a Git checkout or pull, another tool, an AI agent editing the
+When the catalog changes on disk without the IDE – a Git checkout or pull, another tool or a script editing the
 YAML – the table reloads and a notification shows how many entries in how many modules changed, with an action to
 regenerate those modules.
 

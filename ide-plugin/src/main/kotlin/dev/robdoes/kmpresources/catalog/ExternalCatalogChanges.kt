@@ -13,7 +13,7 @@ import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.validate.CatalogValidator
 
 /**
- * Reacts to catalog changes made outside the IDE (Git checkout or pull, another tool, an AI agent editing the YAML):
+ * Reacts to catalog changes made outside the IDE (Git checkout or pull, another tool or a script editing the YAML):
  * a notification with the number of changed entries and modules, an action to regenerate them and – for keys that
  * look renamed (same type, modules and values under a new name) – an action to rename their code references.
  */

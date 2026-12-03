@@ -20,7 +20,7 @@ import dev.robdoes.kmpresources.core.xml.XmlResourceFile
 internal object ManualEdits {
 
     /** What happens to one entry. */
-    enum class Kind { CHANGED, ADDED, TRANSLATION_REMOVED, REMOVED_FROM_MODULE, DELETED }
+    enum class Kind { CHANGED, ADDED, RENAMED, TRANSLATION_REMOVED, REMOVED_FROM_MODULE, DELETED }
 
     /**
      * One catalog change.
@@ -72,6 +72,32 @@ internal object ManualEdits {
                 else -> Change(Kind.DELETED, entry.name, entry, null, emptyList())
             }
         }
-        return changes.sortedBy { it.name }
+        return pairRenames(changes, locale).sortedBy { it.name }
+    }
+
+    /**
+     * Pairs a removed entry with a new element of the same type and value in [locale] into one rename. Only pairs
+     * that are unambiguous on both sides are joined; entries shared with other modules are never renamed from here.
+     */
+    private fun pairRenames(changes: List<Change>, locale: LocaleTag): List<Change> {
+        val removed = changes.filter { it.kind == Kind.DELETED || it.kind == Kind.TRANSLATION_REMOVED }
+        val added = changes.filter { it.kind == Kind.ADDED }
+        fun matches(gone: Change, new: Change): Boolean {
+            val before = gone.before ?: return false
+            val after = new.after ?: return false
+            return before.modules.size == 1 && before.type == after.type && before.values[locale] == after.values[locale]
+        }
+        val pairs = added.mapNotNull { new ->
+            removed.singleOrNull { matches(it, new) }?.takeIf { gone -> added.count { matches(gone, it) } == 1 }?.let { it to new }
+        }
+        if (pairs.isEmpty()) return changes
+        val joined = pairs.flatMap { (gone, new) -> listOf(gone, new) }.toSet()
+        return changes.filterNot { it in joined } + pairs.map { (gone, new) ->
+            val before = gone.before!!
+            val newName = new.after!!.name
+            val module = EntryIds.moduleOf(before.id)
+            val id = if (module != null) EntryIds.qualified(module, newName) else newName
+            Change(Kind.RENAMED, "${before.name} → $newName", before, before.copy(id = id, name = newName), emptyList())
+        }
     }
 }

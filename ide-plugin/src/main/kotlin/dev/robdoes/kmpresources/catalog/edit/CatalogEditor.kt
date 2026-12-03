@@ -1,6 +1,7 @@
 package dev.robdoes.kmpresources.catalog.edit
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.command.CommandProcessor
 import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.command.undo.BasicUndoableAction
 import com.intellij.openapi.command.undo.DocumentReferenceManager
@@ -116,6 +117,8 @@ internal class CatalogEditor(
         val affected = affectedModules(edit, catalog)
         var renamed = 0
         writeCommandAction(project, edit.commandName) {
+            // Undoable from any editor (the Kotlin file the rename started in, a generated XML), not only the YAML.
+            CommandProcessor.getInstance().markCurrentCommandAsGlobal(project)
             val documents = PsiDocumentManager.getInstance(project)
             documents.commitAllDocuments()
             val catalogFiles = writeCatalogFiles(state, fileNames, files)
@@ -141,6 +144,7 @@ internal class CatalogEditor(
         val found = renames.map { (entry, newName) -> Triple(entry, newName, findReferences(entry)) }
         var renamed = 0
         writeCommandAction(project, message("catalog.command.external.rename", renames.size)) {
+            CommandProcessor.getInstance().markCurrentCommandAsGlobal(project)
             PsiDocumentManager.getInstance(project).commitAllDocuments()
             found.forEach { (entry, newName, references) -> renamed += ResourceReferences.rename(project, references, entry, newName) }
             PsiDocumentManager.getInstance(project).commitAllDocuments()
@@ -244,7 +248,11 @@ internal class CatalogEditor(
     private fun renamesOf(edit: CatalogEdit): List<Pair<CatalogEntry, String>> = when (edit) {
         is CatalogEdit.Upsert -> listOfNotNull(edit.old?.takeIf { it.name != edit.new.name }?.let { it to edit.new.name })
         is CatalogEdit.Merge -> edit.sources.filter { it.name != edit.result.name }.map { it to edit.result.name }
-        is CatalogEdit.Delete, is CatalogEdit.ChangeLocales, is CatalogEdit.Replace -> emptyList()
+        // Renames taken over from a hand-edited generated XML: code that still uses the old name follows.
+        is CatalogEdit.Replace -> edit.changes.mapNotNull { (before, after) ->
+            if (before != null && after != null && before.name != after.name) before to after.name else null
+        }
+        is CatalogEdit.Delete, is CatalogEdit.ChangeLocales -> emptyList()
     }
 
     private fun affectedModules(edit: CatalogEdit, catalog: Catalog): List<ModulePath> = when (edit) {

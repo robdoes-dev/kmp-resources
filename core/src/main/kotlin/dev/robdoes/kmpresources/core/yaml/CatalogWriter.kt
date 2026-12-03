@@ -31,7 +31,7 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
      * Renders [catalog] in the given [layout].
      *
      * @return file name → content. In [CatalogLayout.SPLIT] there is one file per non-default locale, even if it
-     *   has no translations yet, so that translators and AI tools find a place to add them.
+     *   has no translations yet, so that translators and translation tools find a place to add them.
      */
     public fun write(catalog: Catalog, layout: CatalogLayout): Map<String, String> {
         val files = linkedMapOf<String, String>()

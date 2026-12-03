@@ -81,7 +81,7 @@ internal class KmpCatalogService(private val project: Project, private val scope
                         isCatalogPath(it.path) || (it is VFilePropertyChangeEvent && it.isRename && isCatalogPath(it.oldPath))
                     }
                     if (catalogEvents.isEmpty()) return
-                    // Refresh events are changes on disk by someone else (Git, another tool, an AI agent);
+                    // Refresh events are changes on disk by someone else (Git, another tool, a script);
                     // the IDE's own writes go through documents and are saved, never refreshed.
                     if (catalogEvents.any { it.isFromRefresh }) externalChange = true
                     requestReload()

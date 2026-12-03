@@ -41,6 +41,9 @@
         <!-- first: Android Studio's own Compose resources handler would otherwise win and offer the generated XML -->
         <gotoDeclarationHandler order="first" implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
         <lang.foldingBuilder language="kotlin" implementationClass="dev.robdoes.kmpresources.ide.folding.ResourceFoldingBuilder"/>
+        <!-- before Compose's processor, which renames only the generated XML and leaves the catalog behind -->
+        <renamePsiElementProcessor id="KmpResourcesCatalog" order="first, before ComposeResources, before KotlinProperty"
+                                   implementation="dev.robdoes.kmpresources.catalog.edit.CatalogRenameProcessor"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.CatalogFileNotificationProvider"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.GeneratedXmlNotificationProvider"/>
         <intentionAction>

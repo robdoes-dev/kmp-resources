@@ -41,6 +41,7 @@ import javax.swing.JComponent
  * @param preselectedModules modules of a new entry.
  * @param initialName name of a new entry (e.g. taken from an unresolved `Res.string.<name>` in code).
  * @param initialType type of a new entry.
+ * @param focusName whether to focus and select the name field (opened by Rename in code).
  */
 internal class CatalogEntryDialog(
     private val project: Project,
@@ -50,6 +51,7 @@ internal class CatalogEntryDialog(
     preselectedModules: List<ModulePath> = emptyList(),
     initialName: String = "",
     initialType: ResourceType? = null,
+    private val focusName: Boolean = false,
 ) : DialogWrapper(project) {
 
     private val nameField = JBTextField(original?.name ?: initialName, 40)
@@ -78,6 +80,7 @@ internal class CatalogEntryDialog(
         updateModulesLabel()
         init()
         initial // snapshot after the fields are filled
+        if (focusName) nameField.selectAll()
         initValidation()
     }
 
@@ -106,7 +109,7 @@ internal class CatalogEntryDialog(
     }
 
     override fun getPreferredFocusedComponent(): JComponent =
-        if (original == null && nameField.text.isBlank()) nameField else valueAreas[catalog.defaultLocale] ?: nameField
+        if (focusName || (original == null && nameField.text.isBlank())) nameField else valueAreas[catalog.defaultLocale] ?: nameField
 
     private fun chooseModules() {
         val chooser = ModuleChooserDialog(project, availableModules, modules, nameField.text.ifBlank { "…" })

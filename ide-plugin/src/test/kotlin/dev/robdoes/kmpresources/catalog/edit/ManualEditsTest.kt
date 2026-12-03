@@ -66,6 +66,39 @@ internal class ManualEditsTest {
     }
 
     @Test
+    fun renamedElementRenamesTheEntryAndKeepsItsTranslations() {
+        // A rename that touched only the generated XML: same value, new name.
+        val changes = ManualEdits.compute(catalog, app, "commonMain", en, xml("headline" to "Title", "save" to "Save", "gone" to "Gone", "shared_gone" to "Shared"))
+        val rename = changes.single()
+        assertEquals(Kind.RENAMED, rename.kind)
+        assertEquals(":app/title", rename.before!!.id)
+        assertEquals(":app/headline", rename.after!!.id)
+        assertEquals("headline", rename.after!!.name)
+        assertEquals("translations survive", rename.before!!.values, rename.after!!.values)
+    }
+
+    @Test
+    fun renameInATranslationFileIsRecognisedToo() {
+        val changes = ManualEdits.compute(catalog, app, "commonMain", de, xml("headline" to "Titel", "save" to "Speichern", "gone" to "Weg"))
+        val rename = changes.single()
+        assertEquals(Kind.RENAMED, rename.kind)
+        assertEquals("headline", rename.after!!.name)
+        assertEquals(setOf(en, de), rename.after!!.values.keys)
+    }
+
+    @Test
+    fun ambiguousOrSharedRenamesStayAddAndDelete() {
+        val twins = catalog.copy(entries = (catalog.entries + (":app/copy" to entry(":app/copy", "copy", listOf(app), en to "Title"))).toSortedMap())
+        val ambiguous = ManualEdits.compute(twins, app, "commonMain", en, xml("headline" to "Title", "save" to "Save", "gone" to "Gone", "shared_gone" to "Shared"))
+        assertEquals(setOf(Kind.ADDED, Kind.DELETED), ambiguous.map { it.kind }.toSet())
+
+        val shared = ManualEdits.compute(catalog, app, "commonMain", en, xml("title" to "Title", "store" to "Save", "gone" to "Gone", "shared_gone" to "Shared"))
+            .associateBy { it.kind }
+        assertEquals("a shared entry is not renamed from one module's file", "store", shared.getValue(Kind.ADDED).name)
+        assertEquals(Kind.REMOVED_FROM_MODULE, shared.keys.single { it != Kind.ADDED })
+    }
+
+    @Test
     fun folderToLocaleUsesThePlatformQualifiers() {
         assertEquals(en, ManualEdits.localeOf(catalog, ResourcePlatform.COMPOSE, "values"))
         assertEquals(de, ManualEdits.localeOf(catalog, ResourcePlatform.ANDROID, "values-de"))
