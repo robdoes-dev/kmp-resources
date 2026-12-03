@@ -196,6 +196,23 @@ class KmpResourcesPluginFunctionalTest {
     }
 
     @Test
+    fun `a skipped directory keeps its generated file`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        val generated = file("auth/src/commonMain/composeResources/values/strings.xml")
+        val before = generated.readText()
+        // A hand-written string file next to the generated one (e.g. no longer ignored) blocks the directory.
+        write("auth/src/commonMain/composeResources/values/legacy.xml", """<resources><string name="legacy_hello">Hello</string></resources>""")
+
+        val sync = build("kmpResourcesSync")
+
+        assertContains(sync.output, ":auth skipped")
+        assertFalse(sync.output.contains("deleted :auth"), sync.output)
+        assertTrue(generated.isFile, "the generated file of a skipped directory must not be deleted")
+        assertEquals(before, generated.readText())
+    }
+
+    @Test
     fun `is compatible with the configuration cache`() {
         setUpProject()
         build("kmpResourcesImport", "--default-locale=en-US", "--apply")

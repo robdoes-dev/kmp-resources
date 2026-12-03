@@ -73,7 +73,10 @@ internal class ModuleWriter(
                 continue
             }
             val existing = managedFiles.map { ExistingXmlFile(it.name, it.readText()) }
-            when (val decision = XmlTargetResolver.resolve(existing, platform, defaultFileName, adoptExisting)) {
+            val decision = XmlTargetResolver.resolve(existing, platform, defaultFileName, adoptExisting)
+            // A skipped directory is left exactly as it is: its generated files must not be cleaned up as orphans below.
+            if (decision !is TargetDecision.Create && decision !is TargetDecision.Update) targeted += managedFiles
+            when (decision) {
                 is TargetDecision.Create -> {
                     val file = File(dir, decision.fileName)
                     write(file, planned.render(platform, catalogFileName))
