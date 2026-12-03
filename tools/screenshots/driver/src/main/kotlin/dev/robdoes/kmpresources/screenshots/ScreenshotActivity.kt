@@ -15,7 +15,7 @@ import java.time.LocalTime
 /**
  * Entry point: active only when the IDE was started with `-Dkmpres.screenshots.out=<dir>` (see run.sh). Takes the
  * shots (all, or those listed in `-Dkmpres.screenshots.only`), writes `driver.log` and `result.txt` next to them and
- * quits the IDE.
+ * quits the IDE. With `-Dkmpres.screenshots.mode=e2e` it runs the end-to-end [Scenarios] instead (tools/e2e/run.sh).
  */
 internal class ScreenshotActivity : ProjectActivity {
     override suspend fun execute(project: Project) {
@@ -30,11 +30,17 @@ internal class ScreenshotActivity : ProjectActivity {
             try {
                 val shots = Shots(Ui(project, out, log), log)
                 shots.prepare()
-                for ((id, shot) in shots.all) {
+                val e2e = System.getProperty("kmpres.screenshots.mode") == "e2e"
+                val steps = if (e2e) Scenarios(shots, log).all else shots.all
+                for ((id, step) in steps) {
                     if (only.isNotEmpty() && id !in only) continue
                     log("--- $id")
                     try {
-                        shot()
+                        step()
+                        // In the end-to-end run an exception logged by the plugin fails the scenario.
+                        val errors = shots.ui.edt { shots.ui.clearErrors() }
+                        if (e2e && errors > 0) error("$errors plugin error(s) logged, see driver.log")
+                        if (e2e) log("PASSED $id")
                     } catch (t: Throwable) {
                         failures += "$id: ${t.message}"
                         log("FAILED $id: ${t.stackTraceToString()}")

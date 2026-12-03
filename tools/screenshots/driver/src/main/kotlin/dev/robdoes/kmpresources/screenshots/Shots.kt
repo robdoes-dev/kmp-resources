@@ -123,18 +123,18 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Android Studio's own sync state (the generic configuration await returns before its Gradle sync ends). */
-    private fun gradleSyncInProgress(): Boolean = runCatching {
+    internal fun gradleSyncInProgress(): Boolean = runCatching {
         val type = Class.forName("com.android.tools.idea.gradle.project.sync.GradleSyncState", true, androidClassLoader())
         val state = type.getMethod("getInstance", com.intellij.openapi.project.Project::class.java).invoke(null, project)
         type.getMethod("isSyncInProgress").invoke(state) as Boolean
     }.getOrDefault(false)
 
-    private fun androidClassLoader(): ClassLoader =
+    internal fun androidClassLoader(): ClassLoader =
         com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("org.jetbrains.android"))?.pluginClassLoader
             ?: javaClass.classLoader
 
     /** Waits until no background task has been running for three seconds (gives up after [timeoutMs]). */
-    private suspend fun waitIdle(timeoutMs: Long = 180_000) {
+    internal suspend fun waitIdle(timeoutMs: Long = 180_000) {
         val end = System.currentTimeMillis() + timeoutMs
         var quiet = 0
         while (quiet < 3) {
@@ -151,35 +151,35 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     // ---------------------------------------------------------------------------------------------------------
     // Catalog table
 
-    private suspend fun catalogTable() {
+    internal suspend fun catalogTable() {
         showCatalog()
         setFilter("ALL")
         selectRows("timer_minutes_left")
         ui.captureFrame("01-catalog-table")
     }
 
-    private suspend fun filterProblems() {
+    internal suspend fun filterProblems() {
         showCatalog()
         setFilter("PROBLEMS")
         selectRows("timer_finished")
         ui.captureFrame("02-filter-problems")
     }
 
-    private suspend fun nameClashes() {
+    internal suspend fun nameClashes() {
         showCatalog()
         setFilter("CLASHES")
         selectRow("title", module = ":feature:timer")
         ui.captureFrame("03-name-clashes")
     }
 
-    private suspend fun duplicates() {
+    internal suspend fun duplicates() {
         showCatalog()
         setFilter("DUPLICATES")
         selectRows("timer_resume")
         ui.captureFrame("04-duplicates")
     }
 
-    private suspend fun unusedKeys() {
+    internal suspend fun unusedKeys() {
         showCatalog()
         setFilter("UNUSED")
         ui.waitFor("usage search", timeoutMs = 60_000) { countLabel()?.text?.matches(COUNT_TEXT) == true && hasRow("timer_legacy_hint") }
@@ -188,7 +188,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureFrame("05-unused-keys")
     }
 
-    private suspend fun ignoredFiles() {
+    internal suspend fun ignoredFiles() {
         showCatalog()
         setFilter("IGNORED")
         ui.waitFor("ignored rows") { table().rowCount > 0 }
@@ -207,7 +207,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     // ---------------------------------------------------------------------------------------------------------
     // Editing
 
-    private suspend fun editDialog() {
+    internal suspend fun editDialog() {
         showCatalog()
         setFilter("ALL")
         doubleClickRow("timer_minutes_left")
@@ -215,7 +215,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureDialog("07-edit-dialog")
     }
 
-    private suspend fun dialogValidation() {
+    internal suspend fun dialogValidation() {
         showCatalog()
         setFilter("ALL")
         doubleClickRow("timer_finished")
@@ -230,7 +230,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureDialog("08-dialog-validation")
     }
 
-    private suspend fun moduleChooser() {
+    internal suspend fun moduleChooser() {
         showCatalog()
         setFilter("ALL")
         selectRows("generic_button_delete")
@@ -243,7 +243,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureDialog("09-module-chooser")
     }
 
-    private suspend fun rename() {
+    internal suspend fun rename() {
         openFile(TIMER_SCREEN, line = 24)
         showCatalog()
         setFilter("ALL")
@@ -268,7 +268,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureFrame("10-rename", settleMs = 2_500)
     }
 
-    private suspend fun undo() {
+    internal suspend fun undo() {
         showCatalog()
         if (!ui.edt { hasRow("timer_action_start") }) {
             log("11-undo needs 10-rename first - skipped")
@@ -299,7 +299,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         waitIdle()
     }
 
-    private suspend fun deleteConfirm() {
+    internal suspend fun deleteConfirm() {
         showCatalog()
         setFilter("ALL")
         selectRows("timer_legacy_hint")
@@ -308,7 +308,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureDialog("22-delete-confirm")
     }
 
-    private suspend fun mergeDialog() {
+    internal suspend fun mergeDialog() {
         showCatalog()
         setFilter("DUPLICATES")
         selectRows("timer_resume", "settings_onboarding_next")
@@ -317,7 +317,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureDialog("24-merge-dialog", settleMs = 1_200)
     }
 
-    private suspend fun locales() {
+    internal suspend fun locales() {
         showCatalog()
         clickToolbarButton("Manage Locales…")
         ui.waitForDialog("")
@@ -341,13 +341,13 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     // ---------------------------------------------------------------------------------------------------------
     // In the code
 
-    private suspend fun hover() {
+    internal suspend fun hover() {
         val editor = openFile(TIMER_SCREEN, line = 24)
         hoverText(editor, "Res.plurals.timer_minutes_left", "Res.plurals.".length + 4)
         ui.captureFrame("12-hover", settleMs = 1_200)
     }
 
-    private suspend fun gotoCatalog() {
+    internal suspend fun gotoCatalog() {
         val editor = openFile(TIMER_SCREEN, line = 24)
         showCatalog()
         setFilter("ALL")
@@ -360,7 +360,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureFrame("13-goto-catalog", settleMs = 1_200)
     }
 
-    private suspend fun createIntention() {
+    internal suspend fun createIntention() {
         val editor = openFile(TIMER_SCREEN, line = 24)
         withResetLine(editor) {
             later {
@@ -372,7 +372,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         }
     }
 
-    private suspend fun createDialog() {
+    internal suspend fun createDialog() {
         val editor = openFile(TIMER_SCREEN, line = 24)
         withResetLine(editor) {
             val action = ui.edt { createIntentionAction() }
@@ -385,7 +385,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         }
     }
 
-    private suspend fun formatInspection() {
+    internal suspend fun formatInspection() {
         val editor = openFile(TIMER_SCREEN, line = 24)
         val original = ui.edt { editor.document.text }
         try {
@@ -408,13 +408,13 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     // ---------------------------------------------------------------------------------------------------------
     // Files, Gradle, settings, menus
 
-    private suspend fun generatedXml() {
+    internal suspend fun generatedXml() {
         openFile("feature/timer/src/commonMain/composeResources/values/strings.xml")
         revealInProjectView("feature/timer/src/commonMain/composeResources/values/strings.xml")
         ui.captureFrame("16-generated-xml", settleMs = 1_500)
     }
 
-    private suspend fun catalogYaml() {
+    internal suspend fun catalogYaml() {
         val editor = openFile(CATALOG)
         ui.edt {
             val line = editor.document.text.lines().indexOfFirst { it.contains("timer/timer_minutes_left\":") }
@@ -424,7 +424,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureFrame("17-catalog-yaml", settleMs = 1_500)
     }
 
-    private suspend fun gradleCheck() {
+    internal suspend fun gradleCheck() {
         val widget = ui.edt {
             val type = Class.forName("org.jetbrains.plugins.terminal.TerminalToolWindowManager", true, terminalClassLoader())
             val manager = type.getMethod("getInstance", com.intellij.openapi.project.Project::class.java).invoke(null, project)
@@ -443,11 +443,11 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.edt { ToolWindowManager.getInstance(project).getToolWindow("Terminal")?.hide() }
     }
 
-    private fun terminalClassLoader(): ClassLoader =
+    internal fun terminalClassLoader(): ClassLoader =
         com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("org.jetbrains.plugins.terminal"))?.pluginClassLoader
             ?: javaClass.classLoader
 
-    private suspend fun import() {
+    internal suspend fun import() {
         showCatalog()
         val catalog = ui.edt { file(CATALOG) }
         write { catalog.rename(this, "$CATALOG.bak") }
@@ -460,13 +460,13 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         }
     }
 
-    private suspend fun settings() {
+    internal suspend fun settings() {
         later { com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, "KMP Resources") }
         ui.waitForDialog("")
         ui.captureDialog("20-settings", settleMs = 2_000)
     }
 
-    private suspend fun toolbarMenu() {
+    internal suspend fun toolbarMenu() {
         val before = ui.edt { ui.showingWindows().toSet() }
         later {
             val button = with(ui) {
@@ -479,7 +479,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.captureFrameWith("21-toolbar-menu", ui.edt { ui.showingWindows() - before }, settleMs = 1_000)
     }
 
-    private suspend fun ignoreContextMenu() {
+    internal suspend fun ignoreContextMenu() {
         val path = "feature/settings/src/commonMain/composeResources/values/timezones.xml"
         // The Android view hides composeResources under virtual nodes: select the file in the plain Project view.
         ui.edt { ProjectView.getInstance(project).changeView(com.intellij.ide.projectView.impl.ProjectViewPane.ID) }
@@ -516,9 +516,9 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     // ---------------------------------------------------------------------------------------------------------
     // Catalog helpers
 
-    private fun catalogWindow(): ToolWindow = ToolWindowManager.getInstance(project).getToolWindow(CATALOG_TOOL_WINDOW) ?: error("No KMP Resources tool window")
+    internal fun catalogWindow(): ToolWindow = ToolWindowManager.getInstance(project).getToolWindow(CATALOG_TOOL_WINDOW) ?: error("No KMP Resources tool window")
 
-    private suspend fun showCatalog() {
+    internal suspend fun showCatalog() {
         ui.edt {
             ToolWindowManager.getInstance(project).getToolWindow("Terminal")?.hide()
             catalogWindow().show()
@@ -526,15 +526,15 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         ui.waitFor("catalog table with rows") { catalogTable0()?.let { it.rowCount > 0 } == true }
     }
 
-    private fun catalogTable0(): JBTable? = with(ui) { catalogWindow().component.find<JBTable>() }
+    internal fun catalogTable0(): JBTable? = with(ui) { catalogWindow().component.find<JBTable>() }
 
-    private fun table(): JBTable = catalogTable0() ?: error("No catalog table")
+    internal fun table(): JBTable = catalogTable0() ?: error("No catalog table")
 
-    private fun countLabel(): JBLabel? = with(ui) { catalogWindow().component.find<JBLabel> { it.text.orEmpty().contains(" of ") || it.text.orEmpty().contains("…") } }
+    internal fun countLabel(): JBLabel? = with(ui) { catalogWindow().component.find<JBLabel> { it.text.orEmpty().contains(" of ") || it.text.orEmpty().contains("…") } }
 
-    private fun column(name: String): Int = table().let { table -> (0 until table.columnCount).first { table.getColumnName(it) == name } }
+    internal fun column(name: String): Int = table().let { table -> (0 until table.columnCount).first { table.getColumnName(it) == name } }
 
-    private suspend fun setFilter(name: String) {
+    internal suspend fun setFilter(name: String) {
         ui.edt {
             val combo = with(ui) { catalogWindow().component.find<ComboBox<*>> { it.itemCount > 0 && it.getItemAt(0) is Enum<*> } } ?: error("No filter combo")
             combo.selectedItem = (0 until combo.itemCount).map { combo.getItemAt(it) }.first { (it as Enum<*>).name == name }
@@ -542,12 +542,12 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         delay(400)
     }
 
-    private fun hasRow(key: String): Boolean = runCatching { rowOf(key) }.isSuccess
+    internal fun hasRow(key: String): Boolean = runCatching { rowOf(key) }.isSuccess
 
-    private fun selectedKey(): String? = table().let { table -> table.selectedRow.takeIf { it >= 0 }?.let { table.getValueAt(it, column("Key")) as? String } }
+    internal fun selectedKey(): String? = table().let { table -> table.selectedRow.takeIf { it >= 0 }?.let { table.getValueAt(it, column("Key")) as? String } }
 
     /** View row of the entry [key] (optionally the one assigned to [module]). */
-    private fun rowOf(key: String, module: String? = null): Int {
+    internal fun rowOf(key: String, module: String? = null): Int {
         val table = table()
         val keyColumn = column("Key")
         val moduleColumn = (0 until table.columnCount).firstOrNull { table.getColumnName(it) == "Modules" }
@@ -557,19 +557,19 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         } ?: error("Row $key${module?.let { " ($it)" }.orEmpty()} not in the catalog table")
     }
 
-    private fun selectRow0(key: String, module: String? = null) {
+    internal fun selectRow0(key: String, module: String? = null) {
         val table = table()
         val row = rowOf(key, module)
         table.setRowSelectionInterval(row, row)
         table.scrollRectToVisible(table.getCellRect(row, 0, true))
     }
 
-    private suspend fun selectRow(key: String, module: String) = ui.edt {
+    internal suspend fun selectRow(key: String, module: String) = ui.edt {
         selectRow0(key, module)
         table().requestFocusInWindow()
     }
 
-    private suspend fun selectRows(vararg keys: String) = ui.edt {
+    internal suspend fun selectRows(vararg keys: String) = ui.edt {
         val table = table()
         table.clearSelection()
         keys.forEach { key -> rowOf(key).let { table.addRowSelectionInterval(it, it) } }
@@ -577,7 +577,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         table.requestFocusInWindow()
     }
 
-    private suspend fun doubleClickRow(key: String) {
+    internal suspend fun doubleClickRow(key: String) {
         selectRows(key)
         ui.edt {
             val table = table()
@@ -587,7 +587,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Clicks a button of the catalog toolbar; later, because the action may open a modal dialog. */
-    private suspend fun clickToolbarButton(text: String) {
+    internal suspend fun clickToolbarButton(text: String) {
         fun button(): ActionButton? = with(ui) { catalogWindow().component.findAll(ActionButton::class.java) { it.action.templatePresentation.text == text }.firstOrNull() }
         // The toolbar updates its buttons asynchronously after a selection change: wait until the button is enabled.
         ui.waitFor("enabled toolbar button '$text'", timeoutMs = 15_000) {
@@ -600,20 +600,20 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     // ---------------------------------------------------------------------------------------------------------
     // Editor and file helpers
 
-    private fun file(relative: String): VirtualFile =
+    internal fun file(relative: String): VirtualFile =
         LocalFileSystem.getInstance().refreshAndFindFileByPath("${project.basePath}/$relative") ?: error("File $relative not found")
 
-    private suspend fun openFile(relative: String, line: Int = 0): Editor = ui.safeEdt {
+    internal suspend fun openFile(relative: String, line: Int = 0): Editor = ui.safeEdt {
         FileEditorManager.getInstance(project).openTextEditor(OpenFileDescriptor(project, file(relative), line, 0), true)
             ?: error("Could not open $relative")
     }
 
-    private suspend fun revealInProjectView(relative: String) {
+    internal suspend fun revealInProjectView(relative: String) {
         ui.edt { ProjectView.getInstance(project).select(null, file(relative), false) }
         delay(1_000)
     }
 
-    private suspend fun placeCaret(editor: Editor, text: String, charOffset: Int) = ui.edt {
+    internal suspend fun placeCaret(editor: Editor, text: String, charOffset: Int) = ui.edt {
         val index = editor.document.text.indexOf(text)
         check(index >= 0) { "'$text' not found in editor" }
         editor.caretModel.moveToOffset(index + charOffset)
@@ -625,7 +625,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
      * Makes [text] in TimerScreen.kt fully visible for a frame shot: soft wraps on (the line is wider than the
      * editor) and the line centered vertically.
      */
-    private suspend fun showInCode(text: String) {
+    internal suspend fun showInCode(text: String) {
         val editor = openFile(TIMER_SCREEN)
         ui.edt {
             editor.settings.setUseSoftWraps(true)
@@ -638,7 +638,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Shows the editor hover popup (documentation and problems) for [text] + [charOffset] in [editor]. */
-    private suspend fun hoverText(editor: Editor, text: String, charOffset: Int) {
+    internal suspend fun hoverText(editor: Editor, text: String, charOffset: Int) {
         val offset = ui.edt {
             val index = editor.document.text.indexOf(text)
             check(index >= 0) { "'$text' not found in editor" }
@@ -650,7 +650,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Shows the editor hover popup for [offset] in [editor] and waits for it. */
-    private suspend fun hoverOffset(editor: Editor, offset: Int) {
+    internal suspend fun hoverOffset(editor: Editor, offset: Int) {
         ui.edt { editor.scrollingModel.scrollTo(editor.offsetToLogicalPosition(offset), ScrollType.MAKE_VISIBLE) }
         val before = ui.edt { ui.showingWindows().toSet() }
         ui.edt {
@@ -664,7 +664,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Adds a line using the missing key `timer_reset`, runs [block] with the caret on it, then restores the file. */
-    private suspend fun withResetLine(editor: Editor, block: suspend () -> Unit) {
+    internal suspend fun withResetLine(editor: Editor, block: suspend () -> Unit) {
         val original = ui.edt { editor.document.text }
         try {
             val anchor = "        SaveCancelButtons"
@@ -678,14 +678,14 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         }
     }
 
-    private fun createIntentionAction(): IntentionAction =
+    internal fun createIntentionAction(): IntentionAction =
         IntentionManager.getInstance().availableIntentions.firstOrNull { action ->
             val unwrapped = (action as? IntentionActionDelegate)?.delegate ?: action
             unwrapped.javaClass.name.endsWith("KmpCreateResourceIntention")
         } ?: error("KmpCreateResourceIntention not registered")
 
     /** Changes files in a write-safe context (non-modal EDT; `ModalityState.any()` is not write-safe). */
-    private suspend fun write(block: () -> Unit) {
+    internal suspend fun write(block: () -> Unit) {
         withContext(Dispatchers.EDT + ModalityState.nonModal().asContextElement()) {
             WriteCommandAction.runWriteCommandAction(project) { block() }
             PsiDocumentManager.getInstance(project).commitAllDocuments()
@@ -697,7 +697,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
      * Runs [block] on the EDT without waiting (for actions that open modal dialogs). Non-modal by default, which is
      * write-safe; inside an open dialog pass `ModalityState.any()`.
      */
-    private fun later(modality: ModalityState = ModalityState.nonModal(), block: () -> Unit) {
+    internal fun later(modality: ModalityState = ModalityState.nonModal(), block: () -> Unit) {
         ApplicationManager.getApplication().invokeLater({
             try {
                 block()
@@ -708,7 +708,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Waits until TimerScreen.kt shows no error highlights (e.g. after the accessors were regenerated). */
-    private suspend fun waitNoErrors(timeoutMs: Long = 60_000) {
+    internal suspend fun waitNoErrors(timeoutMs: Long = 60_000) {
         val document = ui.edt { FileDocumentManager.getInstance().getDocument(file(TIMER_SCREEN))!! }
         runCatching {
             ui.waitFor("no errors in TimerScreen.kt", timeoutMs) {
@@ -720,7 +720,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     /** Waits until the catalog count label has not changed for two seconds (background usage search done). */
-    private suspend fun waitStableCount(timeoutMs: Long = 60_000) {
+    internal suspend fun waitStableCount(timeoutMs: Long = 60_000) {
         val end = System.currentTimeMillis() + timeoutMs
         var last = ui.edt { countLabel()?.text }
         var since = System.currentTimeMillis()
@@ -734,9 +734,9 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
     }
 
     @Suppress("unused")
-    private fun describe(c: Component) = "${c.javaClass.simpleName}@${c.bounds}"
+    internal fun describe(c: Component) = "${c.javaClass.simpleName}@${c.bounds}"
 
-    private companion object {
+    internal companion object {
         const val FRAME_WIDTH = 1440
         const val FRAME_HEIGHT = 900
         const val PROJECT_VIEW_WIDTH = 300

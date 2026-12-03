@@ -40,6 +40,8 @@ val screenshotOut = providers.gradleProperty("screenshots.out")
 val screenshotOnly = providers.gradleProperty("screenshots.only").orElse("")
 val screenshotHelper = providers.gradleProperty("screenshots.helper").orElse("")
 val screenshotKeepOpen = providers.gradleProperty("screenshots.keepOpen").orElse("")
+/** "e2e" runs the end-to-end scenarios (tools/e2e/run.sh) instead of the shots. */
+val screenshotMode = providers.gradleProperty("screenshots.mode").orElse("")
 val idePlugin = dependencies.project(":ide-plugin")
 
 intellijPlatformTesting {
@@ -58,6 +60,7 @@ intellijPlatformTesting {
                         "-Dkmpres.screenshots.out=${screenshotOut.get()}",
                         "-Dkmpres.screenshots.only=${screenshotOnly.get()}",
                         "-Dkmpres.screenshots.helper=${screenshotHelper.get()}",
+                        "-Dkmpres.screenshots.mode=${screenshotMode.get()}",
                         *listOfNotNull(screenshotKeepOpen.get().takeIf { it.isNotEmpty() }?.let { "-Dkmpres.screenshots.keepOpen=$it" }).toTypedArray(),
                         "-Didea.trust.all.projects=true",
                         "-Dide.mac.message.dialogs.as.sheets=false",

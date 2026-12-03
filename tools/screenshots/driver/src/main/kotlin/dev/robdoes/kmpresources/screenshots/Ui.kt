@@ -262,20 +262,24 @@ internal class Ui(val project: Project, private val outDir: File, private val lo
     /**
      * Removes the red "IDE error occurred" indicator, which must not be in the shots. Each error is logged first,
      * classified by the first frame of our code: the plugin itself, this driver, or another plugin. Call on the EDT.
+     *
+     * @return the number of errors from the plugin itself.
      */
-    fun clearErrors() {
+    fun clearErrors(): Int {
         val pool = com.intellij.diagnostic.MessagePool.getInstance()
+        var pluginErrors = 0
         pool.getFatalErrors(false, true).forEach { error ->
             val text = error.throwableText
             val ownFrame = text.lineSequence().firstOrNull { it.contains("dev.robdoes.kmpresources") }
             val kind = when {
                 ownFrame == null -> "ide error (other plugin)"
                 ownFrame.contains(".screenshots.") -> "DRIVER ERROR"
-                else -> "PLUGIN ERROR"
+                else -> "PLUGIN ERROR".also { pluginErrors++ }
             }
             log("$kind: ${text.lineSequence().take(if (ownFrame != null) 15 else 2).joinToString(" | ")}")
         }
         pool.clearErrors()
+        return pluginErrors
     }
 
     // ---------------------------------------------------------------------------------------------------------
