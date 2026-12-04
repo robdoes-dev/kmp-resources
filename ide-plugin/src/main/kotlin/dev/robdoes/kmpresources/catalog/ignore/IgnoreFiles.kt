@@ -1,5 +1,6 @@
 package dev.robdoes.kmpresources.catalog.ignore
 
+import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -48,7 +49,7 @@ internal object IgnoreFiles {
 
     /** Whether the Gradle generator owns [file] (it contains the generator header). */
     fun isGenerated(file: VirtualFile): Boolean {
-        val text = FileDocumentManager.getInstance().getCachedDocument(file)?.charsSequence ?: runCatching { VfsUtilCore.loadText(file) }.getOrNull()
+        val text = FileDocumentManager.getInstance().getCachedDocument(file)?.charsSequence ?: catchingFailures { VfsUtilCore.loadText(file) }.getOrNull()
         return text?.take(500)?.contains(GENERATED_MARKER) == true
     }
 

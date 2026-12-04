@@ -1,5 +1,6 @@
 package dev.robdoes.kmpresources.catalog.ui
 
+import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
@@ -46,7 +47,7 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
         val content = FileDocumentManager.getInstance().getDocument(file)?.text ?: return null
         if (ResourceXml.readMarker(content) == null) return null
         val target = Target.of(project, file) ?: return null
-        val parsed = runCatching { ResourceXml.read(content, target.platform) }.getOrNull()
+        val parsed = catchingFailures { ResourceXml.read(content, target.platform) }.getOrNull()
         val modified = parsed?.isModifiedSinceGeneration == true
         return Function { editor ->
             if (!modified) {
@@ -82,7 +83,7 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
         val state = CatalogLookup.loaded(project) ?: return notify(project, message("catalog.edit.not.loaded"), NotificationType.WARNING)
         val documents = FileDocumentManager.getInstance()
         val text = documents.getDocument(file)?.text ?: return
-        val parsed = runCatching { ResourceXml.read(text, target.platform) }.getOrElse {
+        val parsed = catchingFailures { ResourceXml.read(text, target.platform) }.getOrElse {
             return notify(project, message("generated.apply.unreadable", it.message.orEmpty()), NotificationType.WARNING)
         }
         val locale = ManualEdits.localeOf(state.catalog, target.platform, target.folder)

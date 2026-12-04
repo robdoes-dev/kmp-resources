@@ -1,7 +1,6 @@
 package dev.robdoes.kmpresources.ide.refactoring
 
 import com.intellij.ide.highlighter.XmlFileType
-import com.intellij.openapi.diagnostic.ControlFlowException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.JarFileSystem
@@ -22,6 +21,7 @@ import com.intellij.psi.xml.XmlFile
 import com.intellij.psi.xml.XmlTag
 import dev.robdoes.kmpresources.catalog.CatalogLookup
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
+import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
 import dev.robdoes.kmpresources.core.infrastructure.resolver.KmpResourceResolver
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.ModulePath
@@ -30,7 +30,6 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
-import kotlin.coroutines.cancellation.CancellationException
 import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
@@ -144,16 +143,8 @@ internal object ResourceReferences {
         return module == null || module in modules
     }
 
-    /**
-     * Resolves [reference], or null if resolving fails (e.g. broken code in the file).
-     * Cancellation is rethrown: swallowing it would keep a cancelled search running.
-     */
-    private fun resolveOrNull(reference: PsiReference): PsiElement? = try {
-        reference.resolve()
-    } catch (e: Exception) {
-        if (e is ControlFlowException || e is CancellationException) throw e
-        null
-    }
+    /** Resolves [reference], or null if resolving fails (e.g. broken code in the file); cancellation is rethrown. */
+    private fun resolveOrNull(reference: PsiReference): PsiElement? = catchingFailures { reference.resolve() }.getOrNull()
 
     /** The file that declares [target]; for classes from a jar (`R.jar`), the jar file itself. */
     private fun declarationFile(target: PsiElement): VirtualFile? {

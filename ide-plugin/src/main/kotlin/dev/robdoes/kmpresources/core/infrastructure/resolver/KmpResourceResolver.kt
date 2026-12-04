@@ -2,6 +2,7 @@ package dev.robdoes.kmpresources.core.infrastructure.resolver
 
 import com.intellij.ide.highlighter.XmlFileType
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
@@ -181,6 +182,8 @@ internal object KmpResourceResolver {
             if (e.javaClass.name.contains("JobCancellationException")) {
                 throw ProcessCanceledException(e)
             }
+            // Navigation then simply finds nothing; the cause is kept for debugging.
+            thisLogger().debug("Resolving resource XML tags failed", e)
             emptyList()
         }
     }
