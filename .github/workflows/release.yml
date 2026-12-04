@@ -40,7 +40,7 @@ jobs:
     needs: version
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'release' && 'production' || 'staging' }}
+    environment: ${{ github.event_name == 'release' && 'main' || 'staging' }}
     steps:
       - name: Check secrets
         env: { PUBLISH_TOKEN: "${{ secrets.PUBLISH_TOKEN }}" }
@@ -67,7 +67,7 @@ jobs:
     needs: version
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    environment: ${{ github.event_name == 'release' && 'production' || 'staging' }}
+    environment: ${{ github.event_name == 'release' && 'main' || 'staging' }}
     steps:
       - name: Check secrets
         env:
