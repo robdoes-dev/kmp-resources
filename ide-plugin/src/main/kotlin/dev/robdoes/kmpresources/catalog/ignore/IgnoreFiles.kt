@@ -1,6 +1,7 @@
 package dev.robdoes.kmpresources.catalog.ignore
 
 import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -93,9 +94,9 @@ internal object IgnoreFiles {
     }
 
     /** The current content of `.kmpresourcesignore` (including unsaved editor changes), or an empty string. */
-    fun read(project: Project): String = com.intellij.openapi.application.runReadAction {
+    fun read(project: Project): String = ReadAction.compute<String, RuntimeException> {
         // Read action: also called from Swing callbacks of the settings page, where newer IDEs hold no read lock.
-        val file = ignoreFile(project, create = false) ?: return@runReadAction ""
+        val file = ignoreFile(project, create = false) ?: return@compute ""
         FileDocumentManager.getInstance().getDocument(file)?.text ?: ""
     }
 

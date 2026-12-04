@@ -5,7 +5,7 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.ValidationInfo
-import com.intellij.ui.SimpleListCellRenderer
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -58,7 +58,7 @@ internal class CatalogEntryDialog(
     private val typeBox = ComboBox(ResourceType.entries.toTypedArray()).apply {
         selectedItem = original?.type ?: initialType ?: ResourceType.STRING
         isEnabled = original == null // changing the type of an existing resource would break code references
-        renderer = SimpleListCellRenderer.create("") { it.yamlName }
+        renderer = textListCellRenderer("") { it.yamlName }
     }
     private val translatableBox = JBCheckBox(message("catalog.dialog.translatable"), original?.translatable ?: true)
     private val contextArea = JBTextArea(original?.context.orEmpty(), 2, 40).apply { lineWrap = true; wrapStyleWord = true }

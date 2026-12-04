@@ -42,7 +42,7 @@ import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.SearchTextField
-import com.intellij.ui.SimpleListCellRenderer
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
@@ -122,7 +122,7 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         table.selectionModel.addListSelectionListener { if (!it.valueIsAdjusting) updateDetail() }
         installRenderers()
 
-        filter.renderer = SimpleListCellRenderer.create("") { message(it.messageKey) }
+        filter.renderer = textListCellRenderer("") { message(it.messageKey) }
         filter.addActionListener { refilter() }
         search.textEditor.emptyText.text = message("catalog.search.placeholder")
         search.addDocumentListener(object : DocumentAdapter() {

@@ -4,7 +4,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
-import com.intellij.ui.SimpleListCellRenderer
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
@@ -44,7 +44,7 @@ internal class MergeEntriesDialog(
     private val valueChoices: Map<LocaleTag, ComboBox<Choice>> = catalog.locales.mapNotNull { locale ->
         val distinct = sources.mapNotNull { source -> source.values[locale]?.let { Choice(it, source.id) } }.distinctBy { it.value }
         if (distinct.size < 2) null else locale to ComboBox(distinct.toTypedArray()).apply {
-            renderer = SimpleListCellRenderer.create("") { "${display(it.value)}   (${it.from})" }
+            renderer = textListCellRenderer("") { "${display(it.value)}   (${it.from})" }
         }
     }.toMap()
 
