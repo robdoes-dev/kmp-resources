@@ -159,6 +159,6 @@ internal class KmpResourcesConfigurable(private val project: Project) :
 
     private fun openIgnoreFile() {
         val file = IgnoreFiles.ignoreFile(project, create = true) ?: return
-        com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).openFile(file, true)
+        com.intellij.openapi.fileEditor.OpenFileDescriptor(project, file).navigate(true)
     }
 }

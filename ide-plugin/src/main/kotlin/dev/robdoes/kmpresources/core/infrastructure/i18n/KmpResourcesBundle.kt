@@ -19,7 +19,7 @@ private const val BUNDLE = "messages.KmpResourcesBundle"
  *
  * The primary use case is to retrieve messages or strings using resource keys at runtime.
  */
-internal object KmpResourcesBundle : DynamicBundle(BUNDLE) {
+internal object KmpResourcesBundle : DynamicBundle(KmpResourcesBundle::class.java, BUNDLE) {
 
     @JvmStatic
     fun message(@PropertyKey(resourceBundle = BUNDLE) key: String, vararg params: Any): String {

@@ -5,7 +5,7 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.InputValidatorEx
 import com.intellij.openapi.ui.Messages
 import com.intellij.ui.CollectionListModel
-import com.intellij.ui.SimpleListCellRenderer
+import dev.robdoes.kmpresources.catalog.ui.textListRenderer
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.components.JBList
 import com.intellij.ui.dsl.builder.AlignX
@@ -27,7 +27,7 @@ internal class LocalesDialog(private val project: Project, private val catalog: 
 
     private val model = CollectionListModel(catalog.locales.toMutableList())
     private val list = JBList(model).apply {
-        cellRenderer = SimpleListCellRenderer.create("") { locale ->
+        cellRenderer = textListRenderer { locale ->
             val count = translations(locale)
             buildString {
                 append(locale.value)

@@ -10,6 +10,14 @@ plugins {
 
 base.archivesName = "kmp-resources"
 
+kotlin {
+    compilerOptions {
+        // Inherited interface methods (e.g. ToolWindowFactory) are called as JVM default methods instead of through
+        // compatibility bridges in our classes; the bridges call deprecated platform methods and the verifier reports them.
+        jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
+    }
+}
+
 group = providers.gradleProperty("pluginGroup").get()
 version = providers.gradleProperty("pluginVersion").get()
 
