@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [2.0.0-alpha.1]
+
+KMP Resources 2.0 is a rewrite: all strings, plurals and string arrays of a multi-module project live in one
+YAML catalog, `kmp-resources.yml`. A new Gradle settings plugin generates the `strings.xml` of every module from
+it, and the IDE plugin becomes the editor of the catalog.
+
+### Changed
+
+- **Breaking: one catalog instead of per-module XML.** The IDE plugin no longer edits `strings.xml` directly. Run
+  `./gradlew kmpResourcesImport --default-locale=<tag> --apply` once to move existing resources into the catalog
+  (a dry run without `--apply` shows what would change).
+
+### Added
+
+- **Gradle settings plugin `dev.rob-does.kmp-resources`:** generates the XML of every module (Compose
+  Multiplatform and Android), imports existing XML, checks the catalog in CI (`kmpResourcesCheck`) and splits or
+  merges the catalog per locale. Hand-edited generated files are protected and reported.
+- **Catalog table:** filter, edit, rename and merge entries across modules; name clashes, duplicates, missing
+  translations and unused keys are grouped in the detail pane.
+- **Manage locales:** add and remove locales and change the default locale.
+- **Android `R.string` support** next to Compose `Res.string`: navigation (Cmd+B), hover, folding with a preview
+  locale, "Create resource" quick fix and rename that follows module dependencies.
+- **Hand edits of generated XML** can be taken over into the catalog or discarded.
+- **Changes made outside the IDE** (Git, text editor) are noticed and code references can be renamed.
+- **`.kmpresourcesignore`** excludes resource files managed by other tools; editable in the settings and from the
+  project view.
+- **Settings page** (Tools → KMP Resources), also reachable from the gear in the tool window.
+
 ## [1.1.1]
 
 ### Fixed
@@ -38,7 +66,8 @@
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/Robert-P-M/kmp_resources/compare/1.1.1...HEAD
-[1.1.1]: https://github.com/Robert-P-M/kmp_resources/compare/1.1.0...1.1.1
-[1.1.0]: https://github.com/Robert-P-M/kmp_resources/compare/1.0.0...1.1.0
-[1.0.0]: https://github.com/Robert-P-M/kmp_resources/commits/1.0.0
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-alpha.1...HEAD
+[2.0.0-alpha.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0-alpha.1
+[1.1.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.0...1.1.1
+[1.1.0]: https://github.com/robdoes-dev/kmp-resources/compare/1.0.0...1.1.0
+[1.0.0]: https://github.com/robdoes-dev/kmp-resources/commits/1.0.0

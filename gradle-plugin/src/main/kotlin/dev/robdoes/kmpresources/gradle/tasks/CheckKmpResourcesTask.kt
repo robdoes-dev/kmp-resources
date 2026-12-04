@@ -1,0 +1,73 @@
+package dev.robdoes.kmpresources.gradle.tasks
+
+import dev.robdoes.kmpresources.core.model.ModulePath
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
+import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
+import dev.robdoes.kmpresources.core.yaml.CatalogProblem
+import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
+import dev.robdoes.kmpresources.gradle.internal.ModuleChecker
+import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
+import dev.robdoes.kmpresources.gradle.internal.format
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
+
+/**
+ * Verifies one module against the catalog (hooked into the module's `check`).
+ *
+ * Fails on errors that concern this module: invalid format arguments, generated files edited by hand or out of
+ * date, and similar. Warnings such as name clashes or missing translations are printed but do not fail the task.
+ * Catalog-wide hints (e.g. the split recommendation) are only reported by `kmpResourcesCheck`.
+ */
+@UntrackedTask(because = "Reads source directories that are not declared as inputs")
+public abstract class CheckKmpResourcesTask : DefaultTask() {
+
+    /** The base catalog file. */
+    @get:Internal
+    public abstract val catalogFile: RegularFileProperty
+
+    /** Gradle path of this module. */
+    @get:Input
+    public abstract val modulePath: Property<String>
+
+    /** The module's project directory. */
+    @get:Internal
+    public abstract val moduleDir: DirectoryProperty
+
+    /** Platform detected from applied plugins; falls back to the directory layout when absent. */
+    @get:Input
+    @get:Optional
+    public abstract val platform: Property<ResourcePlatform>
+
+    /** Root directory of the build (location of `.kmpresourcesignore`). */
+    @get:Internal
+    public abstract val rootDir: DirectoryProperty
+
+    @TaskAction
+    public fun check() {
+        val module = ModulePath.parse(modulePath.get())
+        val catalogFiles = CatalogFiles(catalogFile.get().asFile)
+        if (!catalogFiles.exists()) return
+        val catalog = when (val result = catalogFiles.parse()) {
+            is CatalogParseResult.Success -> result.catalog
+            is CatalogParseResult.Failure -> throw GradleException("KMP Resources catalog is invalid:\n${result.problems.format()}")
+        }
+        if (module !in catalog.modules) return
+
+        val directory = moduleDir.get().asFile
+        val problems = ModuleChecker(catalog, catalogFiles, IgnoreSupport(rootDir.get().asFile))
+            .moduleProblems(module, directory, platform.orNull ?: PlatformDetection.fromDisk(directory))
+        val warnings = problems.filter { it.severity == CatalogProblem.Severity.WARNING }
+        if (warnings.isNotEmpty()) logger.warn("KMP Resources warnings for {}:\n{}", module, warnings.format())
+        val errors = problems.filter { it.severity == CatalogProblem.Severity.ERROR }
+        if (errors.isNotEmpty()) throw GradleException("KMP Resources found problems in $module:\n${errors.format()}")
+    }
+}

@@ -1,0 +1,137 @@
+<!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
+<idea-plugin>
+    <id>dev.robdoes.kmpresources</id>
+
+    <resource-bundle>messages.KmpResourcesBundle</resource-bundle>
+    <name>KMP Resources</name>
+    <vendor email="kmp-resources@rob-does.dev" url="https://www.rob-does.dev">rob-does.dev</vendor>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.jetbrains.kotlin</depends>
+
+    <description><![CDATA[
+    <p>One catalog for the string resources of all modules: KMP Resources keeps the strings, plurals and string arrays of a multi-module Kotlin Multiplatform or Android project in a single YAML file, <code>kmp-resources.yml</code>. The companion Gradle plugin generates the <code>strings.xml</code> files in <code>composeResources</code> (Compose Multiplatform) and <code>res</code> (Android) of every module from it; this IDE plugin is the editor.</p>
+
+    <h3>Checks across modules</h3>
+    <ul>
+        <li>Name clashes (same name, different texts in different modules), duplicate texts, missing translations and unused keys are shown in the catalog table, with a link to merge entries.</li>
+        <li>The same rules run in the Gradle build: <code>kmpResourcesCheck</code> fails CI when a module's generated files and the catalog disagree or a generated file was edited by hand.</li>
+    </ul>
+
+    <h3>Verified import</h3>
+    <ul>
+        <li>Existing <code>strings.xml</code> files are imported into the catalog. Before anything is written, every module is regenerated in memory and compared with the original files; a dry run lists every finding first.</li>
+    </ul>
+
+    <h3>Safe rename</h3>
+    <ul>
+        <li>Renaming a key updates all <code>Res.string.*</code> and <code>R.string.*</code> references and imports in the modules that use it, in one undoable step.</li>
+    </ul>
+
+    <h3>Notes for translations</h3>
+    <ul>
+        <li>Every entry can carry a <code>context</code> note for translators and reviewers. It is shown in the table and in quick documentation, and can be written into the generated XML as a comment.</li>
+        <li>Manage locales: add or remove a language, or change the default locale, for localization across all modules at once.</li>
+    </ul>
+
+    <h3>In the code</h3>
+    <ul>
+        <li>Go to Declaration (Cmd+B / Ctrl+B) on <code>Res.string.*</code> and <code>R.string.*</code> opens the entry in the catalog; quick documentation shows all translations.</li>
+        <li>Alt+Enter on an unknown key creates the catalog entry.</li>
+        <li>Folding shows the text of a chosen preview locale instead of the accessor.</li>
+    </ul>
+]]></description>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <errorHandler implementation="dev.robdoes.kmpresources.core.infrastructure.error.KmpErrorReportSubmitter"/>
+        <notificationGroup id="KMP Resources" displayType="BALLOON" key="notification.group.name" bundle="messages.KmpResourcesBundle"/>
+        <projectConfigurable
+                parentId="tools"
+                id="dev.robdoes.kmpresources.settings"
+                instance="dev.robdoes.kmpresources.settings.KmpResourcesConfigurable"
+                key="settings.display.name"
+                bundle="messages.KmpResourcesBundle"/>
+        <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
+        <!-- first: Android Studio's own Compose resources handler would otherwise win and offer the generated XML -->
+        <gotoDeclarationHandler order="first" implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
+        <!-- first: the Compose plugin folds the same Res.string.* ranges to the default text; ours respects the preview locale. -->
+        <lang.foldingBuilder language="kotlin" order="first" implementationClass="dev.robdoes.kmpresources.ide.folding.ResourceFoldingBuilder"/>
+        <!-- before Compose's processor, which renames only the generated XML and leaves the catalog behind -->
+        <renamePsiElementProcessor id="KmpResourcesCatalog" order="first, before ComposeResources, before KotlinProperty"
+                                   implementation="dev.robdoes.kmpresources.catalog.edit.CatalogRenameProcessor"/>
+        <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.CatalogFileNotificationProvider"/>
+        <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.GeneratedXmlNotificationProvider"/>
+        <intentionAction>
+            <language>kotlin</language>
+            <className>dev.robdoes.kmpresources.ide.intentions.KmpCreateResourceIntention</className>
+            <categoryKey>intention.category</categoryKey>
+            <bundleName>messages.KmpResourcesBundle</bundleName>
+        </intentionAction>
+        <localInspection
+                language="kotlin"
+                key="inspection.format.args.display_name"
+                groupKey="inspection.format.args.group_name"
+                bundle="messages.KmpResourcesBundle"
+                shortName="KmpFormat"
+                groupPath="Kotlin"
+                enabledByDefault="true"
+                level="ERROR"
+                implementationClass="dev.robdoes.kmpresources.ide.linter.KmpFormatInspection"/>
+
+        <localInspection
+                language="XML"
+                key="inspection.duplicate.key.display_name"
+                groupKey="inspection.format.args.group_name"
+                bundle="messages.KmpResourcesBundle"
+                shortName="KmpDuplicateResourceKey"
+                groupPath="XML"
+                enabledByDefault="true"
+                level="ERROR"
+                implementationClass="dev.robdoes.kmpresources.ide.linter.KmpDuplicateResourceKeyInspection"/>
+
+        <toolWindow id="KMP Resources"
+                    anchor="bottom"
+                    icon="/icons/toolWindowIcon.svg"
+                    factoryClass="dev.robdoes.kmpresources.catalog.ui.KmpResourcesToolWindowFactory"
+                    doNotActivateOnStart="true"
+        />
+
+        <platform.backend.documentation.psiTargetProvider
+                id="kmpResourceDocProvider"
+                order="first"
+                implementation="dev.robdoes.kmpresources.ide.documentation.KmpDocumentationTargetProvider"/>
+        <platform.backend.documentation.linkHandler
+                implementation="dev.robdoes.kmpresources.ide.documentation.KmpDocumentationLinkHandler"/>
+
+    </extensions>
+    <actions>
+        <group
+                id="dev.robdoes.kmpresources.MainToolbarGroup"
+                icon="/icons/pluginIcon.svg"
+                popup="true">
+
+            <action
+                    id="dev.robdoes.kmpresources.OpenCatalog"
+                    class="dev.robdoes.kmpresources.catalog.ui.OpenCatalogAction"
+                    icon="AllIcons.Nodes.ResourceBundle"/>
+
+            <action
+                    id="dev.robdoes.kmpresources.Sync"
+                    class="dev.robdoes.kmpresources.catalog.ui.SyncCatalogAction"
+                    icon="AllIcons.Actions.Refresh"/>
+
+            <add-to-group group-id="MainToolbarRight" anchor="last"/>
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </group>
+
+        <action
+                id="dev.robdoes.kmpresources.ToggleIgnore"
+                class="dev.robdoes.kmpresources.catalog.ignore.ToggleIgnoreAction"
+                icon="AllIcons.Diff.Lock">
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+
+    <extensions defaultExtensionNs="org.jetbrains.kotlin">
+        <supportsKotlinPluginMode supportsK1="true" supportsK2="true"/>
+    </extensions>
+</idea-plugin>

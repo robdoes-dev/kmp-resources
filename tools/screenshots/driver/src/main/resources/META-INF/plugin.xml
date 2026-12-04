@@ -1,0 +1,13 @@
+<!-- Development-only plugin: drives the KMP Resources UI for screenshots. Started via tools/screenshots/run.sh. -->
+<idea-plugin>
+    <id>dev.robdoes.kmpresources.screenshots</id>
+    <name>KMP Resources Screenshot Driver</name>
+    <vendor>rob-does.dev</vendor>
+    <description>Development-only: takes the KMP Resources screenshots in a sandboxed IDE. Not for distribution.</description>
+    <depends>com.intellij.modules.platform</depends>
+    <depends>dev.robdoes.kmpresources</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <postStartupActivity implementation="dev.robdoes.kmpresources.screenshots.ScreenshotActivity"/>
+    </extensions>
+</idea-plugin>
