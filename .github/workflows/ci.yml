@@ -51,4 +51,4 @@ jobs:
       - name: Free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - name: Verify plugin
-        run: ./gradlew verifyPlugin --console=plain
+        run: ./gradlew :ide-plugin:verifyPlugin --console=plain
