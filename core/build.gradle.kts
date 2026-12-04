@@ -9,8 +9,8 @@ plugins {
     `maven-publish`
 }
 
-group = "dev.robdoes.kmpresources"
-version = providers.gradleProperty("libraryVersion").get()
+group = "dev.rob-does.kmpresources"
+version = providers.gradleProperty("pluginVersion").get()
 
 java {
     withSourcesJar()

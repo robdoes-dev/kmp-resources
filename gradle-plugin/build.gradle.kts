@@ -8,10 +8,11 @@ plugins {
     id("kmpres.kotlin-library")
     `java-gradle-plugin`
     `maven-publish`
+    alias(libs.plugins.pluginPublish)
 }
 
-group = "dev.robdoes.kmpresources"
-version = providers.gradleProperty("libraryVersion").get()
+group = "dev.rob-does.kmpresources"
+version = providers.gradleProperty("pluginVersion").get()
 
 java {
     withSourcesJar()
@@ -31,9 +32,28 @@ kotlin {
     }
 }
 
+// :core is not published on its own: its classes go into the plugin jar, its own dependencies become plugin dependencies.
+val embedded: Configuration by configurations.creating { isTransitive = false }
+
 dependencies {
-    implementation(project(":core"))
+    embedded(project(":core"))
+    compileOnly(project(":core"))
+    implementation(libs.snakeyaml.engine)
+    testImplementation(project(":core"))
     testImplementation(gradleTestKit())
+}
+
+tasks.jar {
+    from({ embedded.map { zipTree(it) } })
+}
+
+tasks.named<Jar>("sourcesJar") {
+    from(project(":core").layout.projectDirectory.dir("src/main/kotlin"))
+}
+
+// TestKit loads the plugin from this classpath; without :core the functional tests could not find its classes.
+tasks.pluginUnderTestMetadata {
+    pluginClasspath.from(embedded)
 }
 
 gradlePlugin {
@@ -41,7 +61,7 @@ gradlePlugin {
     vcsUrl = "https://github.com/robdoes-dev/kmp-resources"
     plugins {
         register("kmpResources") {
-            id = "dev.robdoes.kmp-resources"
+            id = "dev.rob-does.kmp-resources"
             implementationClass = "dev.robdoes.kmpresources.gradle.KmpResourcesSettingsPlugin"
             displayName = "KMP Resources"
             description = "Generates Android and Compose Multiplatform string resources for many modules from one central YAML catalog."

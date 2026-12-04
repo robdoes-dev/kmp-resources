@@ -70,7 +70,7 @@ It is probably not worth it when:
 
 | Component | What it does | Where it runs |
 |---|---|---|
-| Gradle settings plugin `dev.robdoes.kmp-resources` | Parses and validates the catalog, generates the XML of every module, imports existing XML, checks in CI | Gradle 8.8+ |
+| Gradle settings plugin `dev.rob-does.kmp-resources` | Parses and validates the catalog, generates the XML of every module, imports existing XML, checks in CI | Gradle 8.8+ |
 | IDE plugin *KMP Resources* | Catalog table and editor, rename, navigation, quick documentation, inspections | IntelliJ IDEA / Android Studio |
 | `core` library | Shared catalog model, YAML parser/writer, validator and generator used by both | – |
 

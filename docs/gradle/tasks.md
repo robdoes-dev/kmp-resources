@@ -6,7 +6,7 @@ The plugin is applied in `settings.gradle.kts`:
 
 ```kotlin title="settings.gradle.kts"
 plugins {
-    id("dev.robdoes.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "<version>"
 }
 
 kmpResources {

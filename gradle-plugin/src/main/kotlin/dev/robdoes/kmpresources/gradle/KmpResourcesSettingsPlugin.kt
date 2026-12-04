@@ -16,7 +16,7 @@ import org.gradle.api.initialization.Settings
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Settings plugin `dev.robdoes.kmp-resources`.
+ * Settings plugin `dev.rob-does.kmp-resources`.
  *
  * Every project gets the lightweight tasks `generateKmpResources`, `syncKmpResources` and `checkKmpResources`
  * (no-ops for modules the catalog does not reference). The root project additionally gets `kmpResourcesSync`,

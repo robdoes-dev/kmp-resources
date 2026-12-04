@@ -5,7 +5,7 @@ rootProject.name = "kmp-resources-demo"
 
 pluginManagement {
     repositories {
-        mavenLocal { mavenContent { includeGroupAndSubgroups("dev.robdoes") } }
+        mavenLocal { mavenContent { includeGroupAndSubgroups("dev.rob-does") } }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -21,7 +21,7 @@ dependencyResolutionManagement {
 
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-    id("dev.robdoes.kmp-resources") version "0.1.0-SNAPSHOT"
+    id("dev.rob-does.kmp-resources") version "2.0.0-alpha.1"
 }
 
 include(":composeApp")

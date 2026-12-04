@@ -9,7 +9,7 @@ KMP Resources is a **settings plugin**: you apply it once in `settings.gradle.kt
 
 ```kotlin title="settings.gradle.kts"
 plugins {
-    id("dev.robdoes.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "<version>"
 }
 ```
 
@@ -31,7 +31,7 @@ Compose wins. Modules that the catalog does not mention are not touched.
     Until the first release on the Gradle Plugin Portal you can use a locally built plugin: run
     `./gradlew publishToMavenLocal` in the KMP Resources repository and add `mavenLocal()` to
     `pluginManagement { repositories { … } }` in your `settings.gradle.kts`, together with the version
-    `0.1.0-SNAPSHOT`.
+    from `pluginVersion` in the repository's `gradle.properties`.
 
 ## 2. Create the catalog
 

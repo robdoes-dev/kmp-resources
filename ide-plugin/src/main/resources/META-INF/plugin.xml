@@ -4,7 +4,7 @@
 
     <resource-bundle>messages.KmpResourcesBundle</resource-bundle>
     <name>KMP Resources</name>
-    <vendor email="kmp-resources@rob-does.dev" url="https://robdoes.dev">robdoes.dev</vendor>
+    <vendor email="kmp-resources@rob-does.dev" url="https://www.rob-does.dev">rob-does.dev</vendor>
     <depends>com.intellij.modules.platform</depends>
     <depends>org.jetbrains.kotlin</depends>
 

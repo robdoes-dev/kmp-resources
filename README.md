@@ -31,7 +31,7 @@ all `Res.string.*` references.
 ```kotlin
 // settings.gradle.kts
 plugins {
-    id("dev.robdoes.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "<version>"
 }
 ```
 
@@ -54,7 +54,7 @@ Gradle tasks, IDE features and the [migration guide from v1](docs/migration-from
 | Module | Content |
 |---|---|
 | [`core`](core) | Catalog model, YAML parser/writer, validator, generator and importer – shared by both plugins |
-| [`gradle-plugin`](gradle-plugin) | Settings plugin `dev.robdoes.kmp-resources` |
+| [`gradle-plugin`](gradle-plugin) | Settings plugin `dev.rob-does.kmp-resources` |
 | [`ide-plugin`](ide-plugin) | IntelliJ IDEA / Android Studio plugin |
 | [`docs`](docs) | Documentation (MkDocs, published to GitHub Pages) |
 

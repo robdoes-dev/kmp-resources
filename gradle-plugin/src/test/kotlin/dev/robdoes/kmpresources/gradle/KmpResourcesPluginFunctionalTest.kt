@@ -38,7 +38,7 @@ class KmpResourcesPluginFunctionalTest {
         write(
             "settings.gradle.kts",
             """
-            plugins { id("dev.robdoes.kmp-resources") }
+            plugins { id("dev.rob-does.kmp-resources") }
             rootProject.name = "sample"
             include(":auth", ":task", ":app")
             """,

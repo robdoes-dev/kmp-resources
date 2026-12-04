@@ -11,7 +11,7 @@ import org.gradle.api.provider.Property
  *
  * ```kotlin
  * plugins {
- *     id("dev.robdoes.kmp-resources") version "<version>"
+ *     id("dev.rob-does.kmp-resources") version "<version>"
  * }
  *
  * kmpResources {
