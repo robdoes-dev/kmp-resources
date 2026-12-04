@@ -1,9 +1,9 @@
 # <img src="assets/pluginIcon.svg" width="36" align="center" alt="KMP Resources icon" /> KMP Resources
 
-[![CI](https://img.shields.io/github/actions/workflow/status/Robert-P-M/kmp_resources/ci.yml?branch=main&label=CI)](https://github.com/Robert-P-M/kmp_resources/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/robdoes-dev/kmp-resources/ci.yml?branch=main&label=CI)](https://github.com/robdoes-dev/kmp-resources/actions/workflows/ci.yml)
 [![JetBrains Marketplace](https://img.shields.io/jetbrains/plugin/v/31018.svg?label=Marketplace)](https://plugins.jetbrains.com/plugin/31018)
 [![Downloads](https://img.shields.io/jetbrains/plugin/d/31018.svg)](https://plugins.jetbrains.com/plugin/31018)
-[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-7F52FF.svg)](https://robert-p-m.github.io/kmp_resources/)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-7F52FF.svg)](https://robdoes-dev.github.io/kmp-resources/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
 **One string catalog for every module of your Kotlin Multiplatform or Android project.**
@@ -43,7 +43,7 @@ plugins {
 
 Then install **KMP Resources** from the JetBrains Marketplace and open the *KMP Resources* tool window.
 
-👉 **[Read the documentation](https://robert-p-m.github.io/kmp_resources/)** – getting started, the catalog format,
+👉 **[Read the documentation](https://robdoes-dev.github.io/kmp-resources/)** – getting started, the catalog format,
 Gradle tasks, IDE features and the [migration guide from v1](docs/migration-from-v1.md).
 
 > **Status:** 2.0 is in alpha. Version 1.x (the XML table editor) is replaced by the catalog workflow – see the

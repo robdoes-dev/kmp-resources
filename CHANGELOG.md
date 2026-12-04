@@ -38,7 +38,7 @@
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/Robert-P-M/kmp_resources/compare/1.1.1...HEAD
-[1.1.1]: https://github.com/Robert-P-M/kmp_resources/compare/1.1.0...1.1.1
-[1.1.0]: https://github.com/Robert-P-M/kmp_resources/compare/1.0.0...1.1.0
-[1.0.0]: https://github.com/Robert-P-M/kmp_resources/commits/1.0.0
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...HEAD
+[1.1.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.0...1.1.1
+[1.1.0]: https://github.com/robdoes-dev/kmp-resources/compare/1.0.0...1.1.0
+[1.0.0]: https://github.com/robdoes-dev/kmp-resources/commits/1.0.0

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: 📖 Documentation
-    url: https://github.com/Robert-P-M/kmp_resources#readme
+    url: https://github.com/robdoes-dev/kmp-resources#readme
     about: Read the docs before opening an issue.
   - name: 🔒 Security vulnerability
-    url: https://github.com/Robert-P-M/kmp_resources/security/advisories/new
+    url: https://github.com/robdoes-dev/kmp-resources/security/advisories/new
     about: Please report security issues privately.

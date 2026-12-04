@@ -81,4 +81,4 @@ exactly. See [Importing existing XML](gradle/import.md).
 
 ## Where do I report bugs or ask questions?
 
-In the [GitHub issue tracker](https://github.com/Robert-P-M/kmp_resources/issues).
+In the [GitHub issue tracker](https://github.com/robdoes-dev/kmp-resources/issues).

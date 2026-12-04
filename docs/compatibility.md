@@ -40,7 +40,7 @@
 
 ## Tested combinations
 
-`tools/compat/matrix.py` builds the [demo project](https://github.com/Robert-P-M/kmp_resources/tree/main/samples/demo)
+`tools/compat/matrix.py` builds the [demo project](https://github.com/robdoes-dev/kmp-resources/tree/main/samples/demo)
 (five modules, Compose Multiplatform and Android) with each combination: `kmpResourcesCheck kmpResourcesSync assemble`
 with the configuration cache, followed by a second sync that must not rewrite any file. Last run: November 2026, JDK 21.
 

@@ -44,7 +44,7 @@ internal class KmpErrorReportSubmitter : ErrorReportSubmitter() {
     }
 
     internal companion object {
-        const val REPO_URL = "https://github.com/Robert-P-M/kmp_resources"
+        const val REPO_URL = "https://github.com/robdoes-dev/kmp-resources"
 
         /** Browsers and GitHub reject very long URLs; keep the encoded URL well below ~8k characters. */
         private const val MAX_TRACE_CHARS = 4_000

@@ -2,7 +2,7 @@
 
 There are good tools for string resources in Kotlin and Android. Most of them solve a different part of the problem.
 This page is meant to help you decide – it reflects our research **as of November 2026**; if something is outdated or
-wrong, please [open an issue](https://github.com/Robert-P-M/kmp_resources/issues).
+wrong, please [open an issue](https://github.com/robdoes-dev/kmp-resources/issues).
 
 ## In short
 

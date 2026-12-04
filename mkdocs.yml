@@ -1,9 +1,9 @@
 site_name: KMP Resources
 site_description: One central string catalog for Kotlin Multiplatform and Android projects with many modules.
 # TODO: adjust when the repository moves to the robdoes-dev organization.
-site_url: https://robert-p-m.github.io/kmp_resources/
-repo_url: https://github.com/Robert-P-M/kmp_resources
-repo_name: Robert-P-M/kmp_resources
+site_url: https://robdoes-dev.github.io/kmp-resources/
+repo_url: https://github.com/robdoes-dev/kmp-resources
+repo_name: robdoes-dev/kmp-resources
 edit_uri: edit/main/docs/
 copyright: Copyright &copy; robdoes.dev – Apache License 2.0
 

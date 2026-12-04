@@ -37,8 +37,8 @@ dependencies {
 }
 
 gradlePlugin {
-    website = "https://github.com/Robert-P-M/kmp_resources"
-    vcsUrl = "https://github.com/Robert-P-M/kmp_resources"
+    website = "https://github.com/robdoes-dev/kmp-resources"
+    vcsUrl = "https://github.com/robdoes-dev/kmp-resources"
     plugins {
         register("kmpResources") {
             id = "dev.robdoes.kmp-resources"

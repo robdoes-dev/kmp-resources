@@ -1,7 +1,7 @@
 # Roadmap
 
 KMP Resources 2.0 is in alpha. These are the next steps, roughly in priority order. Nothing here is a promise of a
-date – follow the [issues](https://github.com/Robert-P-M/kmp_resources/issues) for the current state.
+date – follow the [issues](https://github.com/robdoes-dev/kmp-resources/issues) for the current state.
 
 ## Next
 

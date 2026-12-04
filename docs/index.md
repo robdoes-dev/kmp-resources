@@ -85,4 +85,4 @@ Both plugins read the same catalog and the same `.kmpresourcesignore`, so the ID
 !!! note "Status"
     KMP Resources 2.0 is in **alpha**. The catalog format (`schemaVersion: 1`) is stable in intent, but details may
     still change before the first stable release. Feedback is very welcome in the
-    [issue tracker](https://github.com/Robert-P-M/kmp_resources/issues).
+    [issue tracker](https://github.com/robdoes-dev/kmp-resources/issues).
