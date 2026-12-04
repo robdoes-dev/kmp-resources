@@ -3,6 +3,7 @@ name: Release
 # staging: pre-release versions (pluginVersion with a suffix such as "-alpha.1") go to the Marketplace channel of
 #          the suffix ("alpha") and to the Plugin Portal.
 # main:    publishes on a GitHub release (created by release-please); the Marketplace default channel.
+#          A GitHub pre-release (tag of a staging version) publishes nothing.
 # The two uploads are separate jobs: a failed one can be re-run without uploading the other version a second time.
 # Missing secrets fail the job instead of skipping it, so a release is never silently left out.
 on:
@@ -28,8 +29,12 @@ jobs:
         run: |
           version=$(grep '^pluginVersion=' gradle.properties | cut -d= -f2)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A GitHub pre-release only documents a version that staging has already published.
+          if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.release.prerelease }}" = "true" ]; then
+            echo "GitHub pre-release: $version was published from staging; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
           # staging only publishes pre-releases; a release from main always publishes.
-          if [ "${{ github.event_name }}" = "release" ] || [[ "$version" == *-* ]]; then
+          elif [ "${{ github.event_name }}" = "release" ] || [[ "$version" == *-* ]]; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "pluginVersion $version is not a pre-release; nothing is published from staging."
