@@ -4,6 +4,7 @@ import com.intellij.openapi.options.BoundSearchableConfigurable
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
@@ -81,6 +82,7 @@ internal class KmpResourcesConfigurable(private val project: Project) :
         Disposer.dispose(loadDisposable)
     }
 
+    // Comments wrap at the available width: their default fixed width made the page wider than narrow dialogs.
     override fun createPanel() = panel {
         val personal = KmpResourcesSettings.getInstance().state
         val projectOptions = KmpResourcesProjectSettings.getInstance(project).state
@@ -90,20 +92,20 @@ internal class KmpResourcesConfigurable(private val project: Project) :
                 textField()
                     .bindText({ projectOptions.catalogPath.orEmpty() }, { projectOptions.catalogPath = it.trim().ifEmpty { null } })
                     .align(AlignX.FILL)
-                    .comment(message("settings.catalog.path.comment"))
-            }
-            row { comment(message("settings.team.settings.comment")) }
+            }.rowComment(message("settings.catalog.path.comment"), MAX_LINE_LENGTH_WORD_WRAP)
+            row { comment(message("settings.team.settings.comment"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
 
         group(message("settings.group.ignore")) {
-            row { comment(message("settings.ignore.comment")) }
+            row { comment(message("settings.ignore.comment"), MAX_LINE_LENGTH_WORD_WRAP) }
             row {
                 cell(com.intellij.ui.components.JBScrollPane(fileList).apply { preferredSize = JBUI.size(250, 160) }).align(AlignX.FILL)
                     .label(message("settings.ignore.files"), com.intellij.ui.dsl.builder.LabelPosition.TOP)
-                    .comment(message("settings.ignore.files.comment"))
+                    .comment(message("settings.ignore.files.comment"), MAX_LINE_LENGTH_WORD_WRAP)
             }
             row {
-                cell(com.intellij.ui.components.JBScrollPane(ignoreArea)).align(AlignX.FILL)
+                // Fixed preferred width: otherwise the longest rule line widens the whole page beyond the dialog.
+                cell(com.intellij.ui.components.JBScrollPane(ignoreArea).apply { preferredSize = JBUI.size(250, 120) }).align(AlignX.FILL)
                     .label(message("settings.ignore.rules"), com.intellij.ui.dsl.builder.LabelPosition.TOP)
             }
             row {
@@ -115,13 +117,13 @@ internal class KmpResourcesConfigurable(private val project: Project) :
         }
 
         group(message("settings.group.editing")) {
-            row { checkBox(message("settings.auto.sync")).bindSelected(personal::autoSyncAfterSave).comment(message("settings.auto.sync.comment")) }
+            row { checkBox(message("settings.auto.sync")).bindSelected(personal::autoSyncAfterSave).comment(message("settings.auto.sync.comment"), MAX_LINE_LENGTH_WORD_WRAP) }
             row { checkBox(message("settings.confirm.discard")).bindSelected(personal::confirmDiscardChanges) }
             row { checkBox(message("settings.markers")).bindSelected(personal::showClashAndDuplicateMarkers) }
         }
 
         group(message("settings.group.code")) {
-            row { checkBox(message("settings.hover")).bindSelected(personal::showTranslationsOnHover).comment(message("settings.hover.comment")) }
+            row { checkBox(message("settings.hover")).bindSelected(personal::showTranslationsOnHover).comment(message("settings.hover.comment"), MAX_LINE_LENGTH_WORD_WRAP) }
             row { checkBox(message("settings.folding")).bindSelected(personal::foldResourceReferences) }
             row(message("settings.preview.locale")) {
                 // The catalog's locales as suggestions; still editable for a tag the catalog does not have yet.
@@ -131,23 +133,19 @@ internal class KmpResourcesConfigurable(private val project: Project) :
                 cell.onReset { cell.component.selectedItem = personal.previewLocale.orEmpty() }
                     .onIsModified { typed() != personal.previewLocale.orEmpty() }
                     .onApply { personal.previewLocale = typed().ifEmpty { null } }
-                    .comment(message("settings.preview.locale.comment"))
-            }
+            }.rowComment(message("settings.preview.locale.comment"), MAX_LINE_LENGTH_WORD_WRAP)
         }
 
         group(message("settings.group.ide")) {
             row {
                 link(message("settings.link.keymap")) { ShowSettingsUtil.getInstance().showSettingsDialog(project, "Keymap") }
-                comment(message("settings.link.keymap.comment"))
-            }
+            }.rowComment(message("settings.link.keymap.comment"), MAX_LINE_LENGTH_WORD_WRAP)
             row {
                 link(message("settings.link.inspections")) { ShowSettingsUtil.getInstance().showSettingsDialog(project, "Inspections") }
-                comment(message("settings.link.inspections.comment"))
-            }
+            }.rowComment(message("settings.link.inspections.comment"), MAX_LINE_LENGTH_WORD_WRAP)
             row {
                 link(message("settings.link.notifications")) { ShowSettingsUtil.getInstance().showSettingsDialog(project, "Notifications") }
-                comment(message("settings.link.notifications.comment"))
-            }
+            }.rowComment(message("settings.link.notifications.comment"), MAX_LINE_LENGTH_WORD_WRAP)
         }
     }
 
