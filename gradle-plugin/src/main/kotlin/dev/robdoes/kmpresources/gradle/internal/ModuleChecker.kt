@@ -2,6 +2,7 @@ package dev.robdoes.kmpresources.gradle.internal
 
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
 import dev.robdoes.kmpresources.core.model.Catalog
+import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.validate.CatalogValidator
 import dev.robdoes.kmpresources.core.validate.ValidationContext
@@ -73,7 +74,14 @@ internal class ModuleChecker(
 
     private fun fileProblems(module: ModulePath, moduleDir: File, platform: ResourcePlatform): List<CatalogProblem> {
         val plan = ResourceGenerator.plan(catalog, module, platform, PlatformDetection.sourceSetFromDisk(moduleDir, platform))
-        return plan.files.mapNotNull { planned ->
+        // Locales the platform cannot express as a folder qualifier (e.g. zh-Hant-TW, es-419 on Compose) get no file.
+        val unsupported = plan.unsupportedLocales.map { locale ->
+            CatalogProblem(
+                catalogFiles.baseFile.name, null, unsupportedLocaleMessage(locale, platform),
+                CatalogProblem.Severity.WARNING, code = CatalogValidator.Codes.UNSUPPORTED_LOCALE, modules = listOf(module),
+            )
+        }
+        return unsupported + plan.files.mapNotNull { planned ->
             val dir = File(moduleDir, planned.relativeDir)
             val generated = dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty()
                 .filter { ignore?.isIgnored(it) != true }
@@ -98,6 +106,16 @@ internal class ModuleChecker(
             }
         }
     }
+}
+
+/** Why [locale] gets no resource file on [platform], and what that means for the app. */
+internal fun unsupportedLocaleMessage(locale: LocaleTag, platform: ResourcePlatform): String =
+    "Locale '$locale' cannot be expressed as a ${platform.displayName()} resource qualifier " +
+        "(only language and 2-letter region are supported); no file is generated and the app shows the default text instead"
+
+private fun ResourcePlatform.displayName(): String = when (this) {
+    ResourcePlatform.COMPOSE -> "Compose Multiplatform"
+    ResourcePlatform.ANDROID -> "Android"
 }
 
 /** Renders a [CheckResult] as a readable report. */

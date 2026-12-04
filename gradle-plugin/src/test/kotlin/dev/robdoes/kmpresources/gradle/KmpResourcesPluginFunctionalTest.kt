@@ -213,6 +213,27 @@ class KmpResourcesPluginFunctionalTest {
     }
 
     @Test
+    fun `a locale Compose cannot express is reported with its reason by check and sync`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        // zh-Hant-TW has a script subtag: Android can express it (values-b+zh+Hant+TW), Compose cannot.
+        file("kmp-resources.yml").writeText(
+            file("kmp-resources.yml").readText()
+                .replace("locales:\n", "locales:\n  - zh-Hant-TW\n")
+                .replace("      en-US: \"Log in\"\n", "      en-US: \"Log in\"\n      zh-Hant-TW: \"登入\"\n"),
+        )
+
+        val sync = build("kmpResourcesSync")
+        assertContains(sync.output, ":auth: Locale 'zh-Hant-TW' cannot be expressed as a Compose Multiplatform resource qualifier")
+        assertContains(sync.output, "the app shows the default text instead")
+        assertFalse(file("auth/src/commonMain/composeResources").walkTopDown().any { it.name.contains("zh") }, "no folder for the locale")
+
+        val check = build("kmpResourcesCheck")
+        assertContains(check.output, "Locale 'zh-Hant-TW' cannot be expressed as a Compose Multiplatform resource qualifier")
+        assertFalse(check.output.contains("as a Android resource qualifier"), "Android modules can express the locale")
+    }
+
+    @Test
     fun `is compatible with the configuration cache`() {
         setUpProject()
         build("kmpResourcesImport", "--default-locale=en-US", "--apply")

@@ -11,6 +11,7 @@ import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.internal.format
 import dev.robdoes.kmpresources.gradle.internal.moduleProblems
+import dev.robdoes.kmpresources.gradle.internal.unsupportedLocaleMessage
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
@@ -116,9 +117,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
         report.deleted.forEach { logger.lifecycle("KMP Resources: deleted {}{} (no longer in the catalog)", module.pathPrefix(), it) }
         report.skipped.forEach { logger.warn("KMP Resources: {} skipped: {}", module, it) }
         if (report.hasChanges) logger.lifecycle("KMP Resources: backups of replaced files are in {}", backupDir)
-        if (plan.unsupportedLocales.isNotEmpty()) {
-            logger.warn("KMP Resources: {} cannot express locale(s) {} on {}", module, plan.unsupportedLocales.joinToString(), resourcePlatform)
-        }
+        plan.unsupportedLocales.forEach { logger.warn("KMP Resources: {}: {}", module, unsupportedLocaleMessage(it, resourcePlatform)) }
     }
 
     private fun ModulePath.pathPrefix(): String = if (value == ":") "" else "$value/"

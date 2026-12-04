@@ -266,7 +266,7 @@ public class CatalogValidator(
             .forEach { locale ->
                 problems += CatalogProblem(
                     fileNames.baseFileName, null,
-                    "Locale '$locale' cannot be expressed as a Compose Multiplatform resource qualifier (only language and 2-letter region are supported); it is skipped for ${composeModules.joinToString()}",
+                    "Locale '$locale' cannot be expressed as a Compose Multiplatform resource qualifier (only language and 2-letter region are supported); it is skipped for ${composeModules.joinToString()}, which show the default text instead",
                     WARNING, code = Codes.UNSUPPORTED_LOCALE,
                 )
             }

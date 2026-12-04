@@ -92,6 +92,9 @@ How a locale becomes a directory name depends on the module:
 | `zh-Hant-TW` | `values-b+zh+Hant+TW` | *not supported – skipped with a warning* |
 | `es-419` | `values-b+es+419` | *not supported – skipped with a warning* |
 
+For you this means: Compose modules get no file for such a locale, so users with that language see the default
+text; Android modules are not affected.
+
 ## Entry ids and names
 
 Every entry has an **id** (its key under `strings:`) and a **name** (the resource name in XML and in code):
