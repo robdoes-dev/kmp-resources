@@ -2,9 +2,11 @@ name: Docs
 
 # Builds the MkDocs site from docs/ and publishes it to GitHub Pages.
 # Requires "Settings → Pages → Source: GitHub Actions" in the repository.
+# Published from main and staging: during pre-releases the site documents the version on staging. The
+# "github-pages" environment must allow both branches (Settings → Environments → github-pages).
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     paths:
       - "docs/**"
       - "mkdocs.yml"
