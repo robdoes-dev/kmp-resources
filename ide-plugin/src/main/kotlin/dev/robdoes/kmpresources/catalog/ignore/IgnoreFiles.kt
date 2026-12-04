@@ -1,11 +1,12 @@
 package dev.robdoes.kmpresources.catalog.ignore
 
 import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
-import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Computable
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
@@ -94,11 +95,11 @@ internal object IgnoreFiles {
     }
 
     /** The current content of `.kmpresourcesignore` (including unsaved editor changes), or an empty string. */
-    fun read(project: Project): String = ReadAction.compute<String, RuntimeException> {
+    fun read(project: Project): String = ApplicationManager.getApplication().runReadAction(Computable {
         // Read action: also called from Swing callbacks of the settings page, where newer IDEs hold no read lock.
-        val file = ignoreFile(project, create = false) ?: return@compute ""
+        val file = ignoreFile(project, create = false) ?: return@Computable ""
         FileDocumentManager.getInstance().getDocument(file)?.text ?: ""
-    }
+    })
 
     /** Replaces `.kmpresourcesignore` with [text] in one undoable command and saves it, so Gradle sees it. */
     fun write(project: Project, text: String) {
