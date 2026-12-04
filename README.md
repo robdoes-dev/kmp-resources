@@ -2,6 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/robdoes-dev/kmp-resources/ci.yml?branch=main&label=CI)](https://github.com/robdoes-dev/kmp-resources/actions/workflows/ci.yml)
 [![JetBrains Marketplace](https://img.shields.io/jetbrains/plugin/v/31018.svg?label=Marketplace)](https://plugins.jetbrains.com/plugin/31018)
+[![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/dev.rob-does.kmp-resources?label=Plugin%20Portal)](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources)
 [![Downloads](https://img.shields.io/jetbrains/plugin/d/31018.svg)](https://plugins.jetbrains.com/plugin/31018)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-7F52FF.svg)](https://robdoes-dev.github.io/kmp-resources/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -34,6 +35,8 @@ plugins {
     id("dev.rob-does.kmp-resources") version "<version>"
 }
 ```
+
+Replace `<version>` with the [latest version](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
 
 ```bash
 ./gradlew kmpResourcesImport --default-locale=en-US          # dry run: report only

@@ -13,6 +13,8 @@ plugins {
 }
 ```
 
+Replace `<version>` with the [latest version on the Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
+
 That is all the configuration most projects need. Optional settings:
 
 ```kotlin title="settings.gradle.kts"

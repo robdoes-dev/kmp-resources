@@ -97,12 +97,12 @@
                 popup="true">
 
             <action
-                    id="toolbar.open.catalog"
+                    id="dev.robdoes.kmpresources.OpenCatalog"
                     class="dev.robdoes.kmpresources.catalog.ui.OpenCatalogAction"
                     icon="AllIcons.Nodes.ResourceBundle"/>
 
             <action
-                    id="toolbar.sync"
+                    id="dev.robdoes.kmpresources.Sync"
                     class="dev.robdoes.kmpresources.catalog.ui.SyncCatalogAction"
                     icon="AllIcons.Actions.Refresh"/>
 

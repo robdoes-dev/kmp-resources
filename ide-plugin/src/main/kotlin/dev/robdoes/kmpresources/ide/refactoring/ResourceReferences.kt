@@ -1,6 +1,7 @@
 package dev.robdoes.kmpresources.ide.refactoring
 
 import com.intellij.ide.highlighter.XmlFileType
+import com.intellij.openapi.diagnostic.ControlFlowException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.JarFileSystem
@@ -8,6 +9,7 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
+import com.intellij.psi.PsiReference
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.SmartPsiElementPointer
 import com.intellij.psi.search.FileTypeIndex
@@ -28,6 +30,7 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtImportDirective
 import org.jetbrains.kotlin.psi.KtNameReferenceExpression
+import kotlin.coroutines.cancellation.CancellationException
 import org.jetbrains.kotlin.psi.KtPsiFactory
 import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
 
@@ -133,12 +136,23 @@ internal object ResourceReferences {
     }
 
     private fun belongsTo(project: Project, ref: KtNameReferenceExpression, modules: List<ModulePath>, fileModule: ModulePath?): Boolean {
-        val declarationModule = ref.references.firstNotNullOfOrNull { runCatching { it.resolve() }.getOrNull() }
+        val declarationModule = ref.references.firstNotNullOfOrNull { resolveOrNull(it) }
             ?.let { declarationFile(it) }
             ?.let { ProjectModules.moduleOf(project, it) }
         val module = declarationModule ?: fileModule
         // Unknown module (e.g. files outside any Gradle project) keeps the textual match.
         return module == null || module in modules
+    }
+
+    /**
+     * Resolves [reference], or null if resolving fails (e.g. broken code in the file).
+     * Cancellation is rethrown: swallowing it would keep a cancelled search running.
+     */
+    private fun resolveOrNull(reference: PsiReference): PsiElement? = try {
+        reference.resolve()
+    } catch (e: Exception) {
+        if (e is ControlFlowException || e is CancellationException) throw e
+        null
     }
 
     /** The file that declares [target]; for classes from a jar (`R.jar`), the jar file itself. */

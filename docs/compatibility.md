@@ -23,7 +23,7 @@
 |---|---|
 | IDE platform | build **253** or newer (IntelliJ Platform 2025.3) |
 | IntelliJ IDEA | 2025.3 or newer |
-| Android Studio | versions based on IntelliJ Platform 2025.3 or newer *(exact Android Studio release: TODO)* |
+| Android Studio | versions based on IntelliJ Platform 2025.3 or newer (tested with Android Studio 2026.2) |
 | Required plugins | Kotlin (bundled), works in K1 and K2 mode |
 
 ## Resource systems
