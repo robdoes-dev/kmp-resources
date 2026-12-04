@@ -42,10 +42,11 @@
 
 `tools/compat/matrix.py` builds the [demo project](https://github.com/robdoes-dev/kmp-resources/tree/main/samples/demo)
 (five modules, Compose Multiplatform and Android) with each combination: `kmpResourcesCheck kmpResourcesSync assemble`
-with the configuration cache, followed by a second sync that must not rewrite any file. Last run: November 2026, JDK 21.
+with the configuration cache, followed by a second sync that must not rewrite any file. Last run: November 2026, JDK 21; the Compose Multiplatform 1.13.0 row in December 2026.
 
 | Gradle | AGP | Kotlin | Compose Multiplatform | Result |
 |---|---|---|---|---|
+| 9.6.1 | 9.5.1 | 2.4.20 | 1.13.0 | ✔ |
 | 9.6.1 | 9.5.1 | 2.4.20 | 1.12.2 | ✔ |
 | 8.14.3 | 8.13.2 | 2.2.21 | 1.9.3 | ✔ |
 | 8.11.1 | 8.7.3 | 2.1.21 | 1.8.2 | ✔ |

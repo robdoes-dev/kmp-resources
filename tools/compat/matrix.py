@@ -24,7 +24,8 @@ OUT = os.path.join(ROOT, "build", "compat")
 
 # name, gradle, agp, kotlin, compose multiplatform, compileSdk, expected to work
 COMBINATIONS = [
-    ("latest", "9.6.1", "9.5.1", "2.4.20", "1.12.2", 37, True),
+    ("latest", "9.6.1", "9.5.1", "2.4.20", "1.13.0", 37, True),
+    ("cmp1.12", "9.6.1", "9.5.1", "2.4.20", "1.12.2", 37, True),
     ("agp8.13", "8.14.3", "8.13.2", "2.2.21", "1.9.3", 35, True),
     ("agp8.7", "8.11.1", "8.7.3", "2.1.21", "1.8.2", 35, True),
     ("minimum", "8.8", "8.5.2", "2.0.21", "1.7.3", 35, True),
