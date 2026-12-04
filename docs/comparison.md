@@ -1,7 +1,7 @@
 # Comparison
 
 There are good tools for string resources in Kotlin and Android. Most of them solve a different part of the problem.
-This page is meant to help you decide – it reflects our research **as of November 2026**; if something is outdated or
+This page is meant to help you decide – it reflects our research **as of December 2026**; if something is outdated or
 wrong, please [open an issue](https://github.com/robdoes-dev/kmp-resources/issues).
 
 ## In short
@@ -41,6 +41,23 @@ Kotlin Multiplatform IDE plugin also provides navigation and completion for Comp
 
 **Difference:** they work on the XML files of each module. None of them, as far as we know, has a catalog that spans
 modules or generates the XML.
+
+## Translation table plugins
+
+Two JetBrains Marketplace plugins show the strings of a module as a table of keys against locales:
+
+- **[KMP Translations Hub](https://plugins.jetbrains.com/plugin/35376-kmp-translations-hub)** – a "Translations"
+  editor tab on Compose (`composeResources`), Android (`res/values`) and Xcode (`Localizable.xcstrings`) string
+  files. Adds, renames and deletes keys across locales, checks missing translations, placeholders and unused keys,
+  offers machine translation, CSV/XLIFF import and export, and synchronization with Crowdin, Lokalise and POEditor.
+- **[Compose Multiplatform Translations](https://plugins.jetbrains.com/plugin/33682-compose-multiplatform-translations)**
+  – a tool window with a translation grid per resource set (e.g. `commonMain`) for `composeResources` only, with
+  filters for missing translations and checks for orphan and duplicate keys and placeholders.
+
+**Difference:** both edit the existing XML of one module or resource set at a time. KMP Resources keeps one catalog
+for all modules, checks name clashes and duplicates across modules, and the Gradle task `kmpResourcesCheck` fails the
+CI build when the generated files and the catalog disagree. Machine translation and translation platform sync are
+not part of KMP Resources.
 
 ## moko-resources, Lyricist, libres
 
