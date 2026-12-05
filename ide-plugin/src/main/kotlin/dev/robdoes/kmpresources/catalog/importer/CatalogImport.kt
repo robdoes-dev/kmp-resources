@@ -1,6 +1,5 @@
 package dev.robdoes.kmpresources.catalog.importer
 
-import com.intellij.ide.plugins.PluginManager
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
@@ -15,6 +14,7 @@ import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.mess
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import java.io.File
 import java.nio.file.Path
+import java.util.Properties
 
 /**
  * Creates the catalog from the existing XML files of a project, step by step:
@@ -118,12 +118,17 @@ internal class CatalogImport(private val project: Project, private val onApplied
         NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP).createNotification(text, type).notify(project)
     }
 
-    private companion object {
-        const val NOTIFICATION_GROUP = "KMP Resources"
-        const val REPORT = "build/kmpResources/import-report.md"
-        val SETTINGS_FILES = listOf("settings.gradle.kts", "settings.gradle")
+    internal companion object {
+        private const val NOTIFICATION_GROUP = "KMP Resources"
+        private const val REPORT = "build/kmpResources/import-report.md"
+        private val SETTINGS_FILES = listOf("settings.gradle.kts", "settings.gradle")
 
-        /** Version of this IDE plugin; the Gradle plugin is released with the same version. */
-        fun pluginVersion(): String = PluginManager.getPluginByClass(CatalogImport::class.java)?.version ?: "2.0.0"
+        /**
+         * Version of this IDE plugin; the Gradle plugin is released with the same version. Read from a resource that
+         * the build fills in, because the platform APIs for the own plugin descriptor are internal.
+         */
+        fun pluginVersion(): String = CatalogImport::class.java.getResourceAsStream("/kmp-resources-version.properties")
+            ?.use { stream -> Properties().apply { load(stream) }.getProperty("version") }
+            ?: error("kmp-resources-version.properties is missing from the plugin")
     }
 }
