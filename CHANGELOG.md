@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.0.0-rc.2]
+
+Second release candidate for 2.0.0. It contains everything from
+[2.0.0-rc.1](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.0.0-rc.1).
+
 ### Changed
 
 - **Import from the IDE asks before it changes anything.** *Import existing strings.xml files…* now:
@@ -85,7 +90,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.1...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.2...HEAD
+[2.0.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.1...2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-alpha.1...2.0.0-rc.1
 [2.0.0-alpha.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0-alpha.1
 [1.1.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.0...1.1.1
