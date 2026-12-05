@@ -52,7 +52,8 @@ Compose wins. Modules that the catalog does not mention are not touched.
     reproduces every original file. Details and all report sections: [Importing existing XML](gradle/import.md).
 
     You can start the same import from the IDE: the empty *Catalog* tab offers **Import existing strings.xml
-    files…** and asks for the default locale.
+    files…**. It adds the Gradle plugin to `settings.gradle.kts` if it is missing, asks for the language of the
+    `values/` folders, shows the dry-run report, and applies the import only after you confirm it.
 
 === "New project"
 

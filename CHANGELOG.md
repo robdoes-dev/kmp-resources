@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Import from the IDE asks before it changes anything.** *Import existing strings.xml files…* now:
+  - offers to add the Gradle plugin to `settings.gradle(.kts)` and syncs Gradle when it is missing, instead of
+    failing with "Task 'kmpResourcesImport' not found";
+  - asks for the language of the `values/` folders with a list of locales and shows the translations it found
+    (`values-de` …), which cannot be the default;
+  - runs a dry run first and shows the report (entries, files, name clashes, duplicates); the import is applied
+    only after you confirm it.
+
 ## [2.0.0-rc.1]
 
 Release candidate for 2.0.0. It contains everything from [2.0.0-alpha.1](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.0.0-alpha.1).

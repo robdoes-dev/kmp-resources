@@ -1,0 +1,131 @@
+package dev.robdoes.kmpresources.catalog.importer
+
+import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.extensions.PluginId
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
+import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.core.model.LocaleTag
+import java.io.File
+import java.nio.file.Path
+
+/**
+ * Creates the catalog from the existing XML files of a project, step by step:
+ *
+ * 1. checks that `settings.gradle(.kts)` applies the Gradle plugin; if not, offers to add it and syncs Gradle,
+ * 2. asks for the language of the unqualified `values/` folders ([ImportLocaleDialog]),
+ * 3. runs `kmpResourcesImport` as a dry run and shows its report ([ImportPreviewDialog]),
+ * 4. applies the import only after the user confirmed it.
+ *
+ * Every step continues on the EDT; Gradle runs in the background in between.
+ */
+internal class CatalogImport(private val project: Project, private val onApplied: () -> Unit) {
+
+    /**
+     * Starts the import with the plugin check.
+     *
+     * The steps run in a later EDT event: callers such as a status-text link run without the write-intent lock that
+     * saving the settings document needs.
+     */
+    fun start() = onEdt(::checkPlugin)
+
+    private fun checkPlugin() {
+        val basePath = project.basePath ?: return
+        val settings = SETTINGS_FILES.firstNotNullOfOrNull { LocalFileSystem.getInstance().refreshAndFindFileByPath("$basePath/$it") }
+        if (settings == null) {
+            notify(message("catalog.import.no.settings"), NotificationType.WARNING)
+            return
+        }
+        val document = FileDocumentManager.getInstance().getDocument(settings) ?: return
+        if (SettingsPluginScript.isApplied(document.text)) {
+            askLocale()
+            return
+        }
+        val version = pluginVersion()
+        val answer = Messages.showYesNoDialog(
+            project,
+            message("catalog.import.plugin.missing", settings.name, SettingsPluginScript.PLUGIN_ID, version),
+            message("catalog.import.title"),
+            message("catalog.import.plugin.add"),
+            Messages.getCancelButton(),
+            Messages.getQuestionIcon(),
+        )
+        if (answer != Messages.YES) return
+        WriteCommandAction.runWriteCommandAction(project, message("catalog.import.plugin.command"), null, {
+            document.setText(SettingsPluginScript.withPlugin(document.text, kotlinDsl = settings.name.endsWith(".kts"), version = version))
+        })
+        FileDocumentManager.getInstance().saveDocument(document)
+        notify(message("catalog.import.plugin.added", settings.name), NotificationType.INFORMATION)
+        GradleResourceSync.syncProject(project) { success ->
+            onEdt {
+                if (success) askLocale() else notify(message("catalog.import.sync.failed"), NotificationType.WARNING)
+            }
+        }
+    }
+
+    /** Scans for translated `values-*` folders in the background, then asks for the default locale. */
+    private fun askLocale() {
+        val root = project.basePath?.let { Path.of(it) } ?: return
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val translations = ImportLocales.translationsIn(root)
+            onEdt {
+                val dialog = ImportLocaleDialog(project, translations)
+                if (dialog.showAndGet()) dryRun(dialog.locale)
+            }
+        }
+    }
+
+    /** Runs the import without `--apply` and shows the report. */
+    private fun dryRun(locale: LocaleTag) {
+        notify(message("catalog.import.checking"), NotificationType.INFORMATION)
+        GradleResourceSync.importDryRun(project, locale) { success ->
+            val report = reportFile()?.takeIf { success && it.isFile }?.readText()
+            onEdt {
+                val summary = report?.let(ImportReportSummary::parse)
+                if (summary == null) {
+                    notify(message("catalog.import.failed"), NotificationType.WARNING)
+                } else if (ImportPreviewDialog(project, summary, report).showAndGet()) {
+                    apply(locale, summary)
+                }
+            }
+        }
+    }
+
+    private fun apply(locale: LocaleTag, summary: ImportReportSummary) {
+        notify(message("catalog.import.started"), NotificationType.INFORMATION)
+        GradleResourceSync.importCatalog(project, locale) { success ->
+            project.basePath?.let { LocalFileSystem.getInstance().findFileByPath(it) }?.let { VfsUtil.markDirtyAndRefresh(true, true, false, it) }
+            onEdt {
+                onApplied()
+                if (success) notify(message("catalog.import.applied", summary.entries, summary.files), NotificationType.INFORMATION)
+                else notify(message("catalog.import.failed"), NotificationType.WARNING)
+            }
+        }
+    }
+
+    private fun reportFile(): File? = project.basePath?.let { File(it, REPORT) }
+
+    private fun onEdt(action: () -> Unit) = ApplicationManager.getApplication().invokeLater(action, project.disposed)
+
+    private fun notify(text: String, type: NotificationType) {
+        NotificationGroupManager.getInstance().getNotificationGroup(NOTIFICATION_GROUP).createNotification(text, type).notify(project)
+    }
+
+    private companion object {
+        const val NOTIFICATION_GROUP = "KMP Resources"
+        const val PLUGIN_ID = "dev.robdoes.kmpresources"
+        const val REPORT = "build/kmpResources/import-report.md"
+        val SETTINGS_FILES = listOf("settings.gradle.kts", "settings.gradle")
+
+        /** Version of this IDE plugin; the Gradle plugin is released with the same version. */
+        fun pluginVersion(): String = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.version ?: "2.0.0"
+    }
+}
