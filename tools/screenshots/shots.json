@@ -127,6 +127,36 @@
       "docs": "empty-state-import"
     },
     {
+      "id": "28-import-plugin",
+      "raw": "28-import-plugin.png",
+      "title": "The Gradle plugin, added for you",
+      "subtitle": "The import offers to add it to settings.gradle.kts and syncs Gradle",
+      "docs": "import-plugin",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
+      "id": "29-import-locale",
+      "raw": "29-import-locale.png",
+      "title": "Pick the language of values/",
+      "subtitle": "Every locale, filtered while you type - translations found are shown",
+      "docs": "import-locale",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
+      "id": "30-import-preview",
+      "raw": "30-import-preview.png",
+      "title": "See the import before it happens",
+      "subtitle": "A dry run shows entries, files, clashes and duplicates first",
+      "docs": "import-preview",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
       "id": "20-settings",
       "raw": "20-settings.png",
       "title": "Team settings",

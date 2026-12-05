@@ -56,14 +56,15 @@ internal class ImportLocaleDialog(project: Project, private val translations: Se
 
     override fun createCenterPanel(): JComponent = panel {
         row { label(message("catalog.import.locale.question")) }
-        row { cell(combo).align(AlignX.FILL).focused() }
-        row { comment(message("catalog.import.locale.custom")) }
+        // Above the field, so the open list never covers it.
         row {
             comment(
                 if (translations.isEmpty()) message("catalog.import.locale.none")
                 else message("catalog.import.locale.found", translations.joinToString { "${folder(it)} (${it.value})" }),
             )
         }
+        row { cell(combo).align(AlignX.FILL).focused() }
+        row { comment(message("catalog.import.locale.custom")) }
     }
 
     override fun doValidate(): ValidationInfo? = when (val problem = ImportLocales.problem(input(), translations)) {

@@ -49,6 +49,8 @@ strings.xml files…**. It guides you through the import:
 3. A dry run of `kmpResourcesImport` shows entries, files, modules, name clashes, duplicates and the full report.
 4. **Apply Import** writes the catalog and takes the resource files over, with a backup of every file.
 
+![The preview of the import](../assets/screenshots/import-preview.png)
+
 Details: [Import in the IDE](../getting-started.md#import-in-the-ide) and
 [Importing existing XML](../gradle/import.md).
 
