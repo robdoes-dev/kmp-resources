@@ -1,11 +1,10 @@
 package dev.robdoes.kmpresources.catalog.importer
 
-import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.ide.plugins.PluginManager
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
@@ -121,11 +120,10 @@ internal class CatalogImport(private val project: Project, private val onApplied
 
     private companion object {
         const val NOTIFICATION_GROUP = "KMP Resources"
-        const val PLUGIN_ID = "dev.robdoes.kmpresources"
         const val REPORT = "build/kmpResources/import-report.md"
         val SETTINGS_FILES = listOf("settings.gradle.kts", "settings.gradle")
 
         /** Version of this IDE plugin; the Gradle plugin is released with the same version. */
-        fun pluginVersion(): String = PluginManagerCore.getPlugin(PluginId.getId(PLUGIN_ID))?.version ?: "2.0.0"
+        fun pluginVersion(): String = PluginManager.getPluginByClass(CatalogImport::class.java)?.version ?: "2.0.0"
     }
 }
