@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2.0.0-rc.1]
+
+Release candidate for 2.0.0. It contains everything from [2.0.0-alpha.1](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.0.0-alpha.1).
+
+### Fixed
+
+- **Compatibility with upcoming IDE versions:** the IDE plugin no longer uses deprecated, internal or
+  scheduled-for-removal platform APIs (checked with the IntelliJ Plugin Verifier against 2025.3 to 2026.3).
+
 ## [2.0.0-alpha.1]
 
 KMP Resources 2.0 is a rewrite: all strings, plurals and string arrays of a multi-module project live in one
@@ -66,7 +75,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-alpha.1...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.1...HEAD
+[2.0.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-alpha.1...2.0.0-rc.1
 [2.0.0-alpha.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0-alpha.1
 [1.1.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.0...1.1.1
 [1.1.0]: https://github.com/robdoes-dev/kmp-resources/compare/1.0.0...1.1.0

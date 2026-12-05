@@ -29,12 +29,6 @@ files in `src/<sourceSet>/composeResources/values*`) or **Android resources** (`
 `com.android.library`, `com.android.dynamic-feature`, files in `src/<sourceSet>/res/values*`). If both are applied,
 Compose wins. Modules that the catalog does not mention are not touched.
 
-!!! info "Pre-release"
-    Until the first release on the Gradle Plugin Portal you can use a locally built plugin: run
-    `./gradlew publishToMavenLocal` in the KMP Resources repository and add `mavenLocal()` to
-    `pluginManagement { repositories { … } }` in your `settings.gradle.kts`, together with the version
-    from `pluginVersion` in the repository's `gradle.properties`.
-
 ## 2. Create the catalog
 
 === "Existing project (import)"
