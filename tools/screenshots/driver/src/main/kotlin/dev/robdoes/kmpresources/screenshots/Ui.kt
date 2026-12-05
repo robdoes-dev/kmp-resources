@@ -175,6 +175,11 @@ internal class Ui(val project: Project, private val outDir: File, private val lo
         capture(id, Rectangle(bounds.x - margin, bounds.y - margin, bounds.width + 2 * margin, bounds.height + 2 * margin), settleMs = 200)
     }
 
+    /** Closes the open popup of every combo box in [window]. Call on the EDT. */
+    fun hidePopups(window: Window) {
+        window.findAll(javax.swing.JComboBox::class.java).forEach { it.hidePopup() }
+    }
+
     /** Hides Swing and IDE tooltips. Call on the EDT. */
     fun hideTooltips() {
         runCatching { com.intellij.ide.IdeTooltipManager.getInstance().hideCurrentNow(false) }

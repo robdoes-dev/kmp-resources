@@ -16,13 +16,22 @@ This page takes you from zero to a working catalog. There are two ways:
 3. **Add the Gradle plugin** if the IDE asks for it. The import runs through the Gradle settings plugin; if
    `settings.gradle.kts` does not apply it yet, **Add and Sync** adds it to the `plugins {}` block (same version as
    the IDE plugin, one undoable change) and syncs Gradle. The import continues when the sync is done.
+
+    ![The IDE offers to add the Gradle plugin](assets/screenshots/import-plugin.png)
+
 4. **Choose the language of your `values/` folders**, the folders without a language suffix. The list contains every
    locale Java knows; type to filter by tag (`de`) or name (`austria`), or type any other BCP 47 tag. Below the field
    the IDE lists the translations it found (`values-de` …); their language is known, so they cannot be the default.
+
+    ![Choosing the language of the values/ folders](assets/screenshots/import-locale.png)
+
 5. **Read the preview.** The IDE runs `kmpResourcesImport` as a dry run, which changes nothing, and shows the number
    of entries, files and modules, the name clashes and duplicate values, and the full
    [report](gradle/import.md#the-report). **Apply Import** is disabled while the report lists *Blocking* problems;
    fix them and start again.
+
+    ![The preview of the import](assets/screenshots/import-preview.png)
+
 6. **Apply Import.** The IDE writes `kmp-resources.yml`, backs up every touched file to
    `build/kmpResources/backup/import-<timestamp>/` and regenerates the resource files from the catalog. Their content
    stays the same – the import is only applied if regenerating reproduces every original file. The *Catalog* tab

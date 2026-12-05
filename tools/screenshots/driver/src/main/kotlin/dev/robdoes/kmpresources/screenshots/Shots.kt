@@ -79,6 +79,9 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         "17-catalog-yaml" to ::catalogYaml,
         "18-gradle-check" to ::gradleCheck,
         "19-import" to ::import,
+        "28-import-plugin" to ::importPlugin,
+        "29-import-locale" to ::importLocale,
+        "30-import-preview" to ::importPreview,
         "20-settings" to ::settings,
         "21-toolbar-menu" to ::toolbarMenu,
         "22-delete-confirm" to ::deleteConfirm,
@@ -460,6 +463,91 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         }
     }
 
+    /** The question to add the Gradle plugin, shown when settings.gradle.kts does not apply it. Answered with Cancel. */
+    internal suspend fun importPlugin() = withoutCatalog {
+        val settings = ui.edt { FileDocumentManager.getInstance().getDocument(file(SETTINGS))!! }
+        val original = ui.edt { settings.text }
+        val withoutPlugin = original.lines().filterNot { "dev.rob-does.kmp-resources" in it }.joinToString("\n")
+        write { settings.setText(withoutPlugin) }
+        try {
+            startImport()
+            ui.waitForDialog("")
+            ui.captureDialog("28-import-plugin", settleMs = 1_200)
+        } finally {
+            ui.closeDialogs()
+            write { settings.setText(original) }
+        }
+    }
+
+    /** The locale dialog after typing "austria": the short filtered list is open, the found translations above it. */
+    internal suspend fun importLocale() = withoutCatalog {
+        startImport()
+        val dialog = ui.waitForDialog("")
+        try {
+            val before = ui.edt { ui.showingWindows().toSet() }
+            typeLocale(dialog, "austria")
+            delay(800)
+            val region = ui.edt { (ui.showingWindows() - before).filter { it.isShowing }.fold(dialog.bounds) { acc, w -> acc.union(w.bounds) } }
+            ui.capture("29-import-locale", region, settleMs = 600)
+        } finally {
+            ui.closeDialogs()
+        }
+    }
+
+    /** The preview of the dry run, reached through the real flow: locale en-US, then Gradle runs the dry run. */
+    internal suspend fun importPreview() = withoutCatalog {
+        startImport()
+        val localeDialog = ui.waitForDialog("")
+        typeLocale(localeDialog, "en-US")
+        ui.edt {
+            ui.hidePopups(localeDialog)
+            (localeDialog as com.intellij.openapi.ui.DialogWrapperDialog).dialogWrapper.close(com.intellij.openapi.ui.DialogWrapper.OK_EXIT_CODE)
+        }
+        try {
+            ui.waitFor("import preview", timeoutMs = 300_000) {
+                ui.topDialogWindow()?.let { it !== localeDialog && it.isShowing } == true
+            }
+            ui.captureDialog("30-import-preview", settleMs = 1_500)
+        } finally {
+            ui.closeDialogs()
+        }
+    }
+
+    /** Runs [block] with the catalog renamed away, as in a project before the import, and restores it afterwards. */
+    private suspend fun withoutCatalog(block: suspend () -> Unit) {
+        showCatalog()
+        val catalog = ui.edt { file(CATALOG) }
+        write { catalog.rename(this, "$CATALOG.bak") }
+        try {
+            ui.waitFor("empty catalog") { table().rowCount == 0 }
+            block()
+        } finally {
+            write { catalog.rename(this, CATALOG) }
+            ui.waitFor("catalog reloaded") { table().rowCount > 0 }
+        }
+    }
+
+    /** Starts the import of the KMP Resources plugin as its empty-state link does (the class is internal there). */
+    private suspend fun startImport() = ui.edt {
+        val loader = com.intellij.ide.plugins.PluginManagerCore.getPlugin(com.intellij.openapi.extensions.PluginId.getId("dev.robdoes.kmpresources"))
+            ?.pluginClassLoader ?: error("KMP Resources plugin not loaded")
+        val type = Class.forName("dev.robdoes.kmpresources.catalog.importer.CatalogImport", true, loader)
+        val onApplied: () -> Unit = {}
+        val import = type.getConstructor(com.intellij.openapi.project.Project::class.java, Function0::class.java).newInstance(project, onApplied)
+        type.getMethod("start").invoke(import)
+    }
+
+    /** Types [text] into the editable locale combo box of [dialog], which filters its list like real typing. */
+    private suspend fun typeLocale(dialog: java.awt.Window, text: String) = ui.edt {
+        val combo = with(ui) { dialog.find<ComboBox<*>>() } ?: error("Locale combo box not found")
+        val editor = combo.editor.editorComponent as javax.swing.text.JTextComponent
+        editor.requestFocusInWindow()
+        editor.text = text
+        editor.caretPosition = text.length
+        val key = java.awt.event.KeyEvent(editor, java.awt.event.KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, java.awt.event.KeyEvent.VK_UNDEFINED, text.last())
+        editor.dispatchEvent(key)
+    }
+
     internal suspend fun settings() {
         later { com.intellij.openapi.options.ShowSettingsUtil.getInstance().showSettingsDialog(project, "KMP Resources") }
         ui.waitForDialog("")
@@ -744,6 +832,7 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         const val EDITOR_FONT_SIZE = 14
         const val CATALOG_TOOL_WINDOW = "KMP Resources"
         const val CATALOG = "kmp-resources.yml"
+        const val SETTINGS = "settings.gradle.kts"
         const val TIMER_SCREEN = "feature/timer/src/commonMain/kotlin/demo/feature/timer/TimerScreen.kt"
         val COUNT_TEXT = Regex("""\d+ of \d+.*""")
     }
