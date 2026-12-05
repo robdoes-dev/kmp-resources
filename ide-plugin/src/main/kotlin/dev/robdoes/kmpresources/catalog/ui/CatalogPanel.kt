@@ -18,10 +18,7 @@ import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
 import dev.robdoes.kmpresources.catalog.edit.LocalesDialog
 import dev.robdoes.kmpresources.catalog.edit.MergeEntriesDialog
 import dev.robdoes.kmpresources.catalog.CatalogNavigation
-import dev.robdoes.kmpresources.core.model.LocaleTag
-import com.intellij.openapi.ui.InputValidator
-import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
+import dev.robdoes.kmpresources.catalog.importer.CatalogImport
 import com.intellij.ui.SimpleTextAttributes
 import dev.robdoes.kmpresources.catalog.edit.ModuleChooserDialog
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
@@ -214,28 +211,8 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
         service.consumeSelection(request)
     }
 
-    /** Asks for the default locale and creates the catalog from the existing XML files via Gradle. */
-    private fun importCatalog() {
-        val input = Messages.showInputDialog(
-            project,
-            message("catalog.import.prompt"),
-            message("catalog.import.title"),
-            Messages.getQuestionIcon(),
-            DEFAULT_IMPORT_LOCALE,
-            object : InputValidator {
-                override fun checkInput(text: String?) = text != null && LocaleTag.parseOrNull(text.trim()) != null
-                override fun canClose(text: String?) = checkInput(text)
-            },
-        ) ?: return
-        val locale = LocaleTag.parse(input.trim())
-        notify(message("catalog.import.started"), NotificationType.INFORMATION)
-        GradleResourceSync.importCatalog(project, locale) { success ->
-            val root = project.basePath?.let { LocalFileSystem.getInstance().findFileByPath(it) }
-            root?.let { VfsUtil.markDirtyAndRefresh(true, true, false, it) }
-            service.requestReload()
-            if (!success) notify(message("catalog.import.failed"), NotificationType.WARNING)
-        }
-    }
+    /** Creates the catalog from the existing XML files; see [CatalogImport]. */
+    private fun importCatalog() = CatalogImport(project) { service.requestReload() }.start()
 
     private fun showEmpty(title: String, hint: String? = null) {
         model.clear()
@@ -504,7 +481,6 @@ internal class CatalogPanel(private val project: Project, private val parent: Di
     private companion object {
         const val NOTIFICATION_GROUP = "KMP Resources"
         const val MAX_LISTED = 10
-        const val DEFAULT_IMPORT_LOCALE = "en-US"
 
         /** Red warning triangle for name clashes. */
         val CLASH_ICON: Icon = IconUtil.colorize(AllIcons.General.Warning, JBColor.RED)

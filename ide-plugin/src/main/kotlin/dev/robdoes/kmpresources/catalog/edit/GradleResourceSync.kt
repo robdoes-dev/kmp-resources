@@ -2,6 +2,7 @@ package dev.robdoes.kmpresources.catalog.edit
 
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.externalSystem.importing.ImportSpecBuilder
 import com.intellij.openapi.externalSystem.model.ProjectSystemId
 import com.intellij.openapi.externalSystem.model.execution.ExternalSystemTaskExecutionSettings
 import com.intellij.openapi.externalSystem.service.execution.ProgressExecutionMode
@@ -10,6 +11,7 @@ import com.intellij.openapi.externalSystem.util.ExternalSystemUtil
 import com.intellij.openapi.project.Project
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
+import java.util.function.Consumer
 
 /**
  * Runs the KMP Resources Gradle tasks in the background, like a task started from the Gradle tool window.
@@ -39,6 +41,20 @@ internal object GradleResourceSync {
      */
     fun importCatalog(project: Project, defaultLocale: LocaleTag, onDone: (Boolean) -> Unit = {}) =
         run(project, "kmpResourcesImport --default-locale=${defaultLocale.value} --apply", "", onDone)
+
+    /** Runs `kmpResourcesImport` without `--apply`: writes `build/kmpResources/import-report.md`, changes nothing. */
+    fun importDryRun(project: Project, defaultLocale: LocaleTag, onDone: (Boolean) -> Unit = {}) =
+        run(project, "kmpResourcesImport --default-locale=${defaultLocale.value}", "", onDone)
+
+    /** Syncs the Gradle project, e.g. after a plugin was added to the settings script. */
+    fun syncProject(project: Project, onDone: (Boolean) -> Unit = {}) {
+        if (ApplicationManager.getApplication().isUnitTestMode) {
+            onDone(true)
+            return
+        }
+        val basePath = project.basePath ?: return
+        ExternalSystemUtil.refreshProject(basePath, ImportSpecBuilder(project, GRADLE).withCallback(Consumer<Boolean> { onDone(it) }))
+    }
 
     private fun run(project: Project, task: String, scriptParameters: String, onDone: (Boolean) -> Unit) {
         if (ApplicationManager.getApplication().isUnitTestMode) {

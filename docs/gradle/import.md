@@ -9,9 +9,11 @@ original file.
 ./gradlew kmpResourcesImport --default-locale=en-US --apply    # migrate
 ```
 
-`--default-locale` is required: it is the language of your unqualified `values/` directories. From the IDE, the empty
-*Catalog* tab offers **Import existing strings.xml files…**, which asks for the locale and runs the same task with
-`--apply`.
+`--default-locale` is required: it is the language of your unqualified `values/` directories.
+
+From the IDE, the empty *Catalog* tab offers **Import existing strings.xml files…**. It adds this plugin to
+`settings.gradle.kts` if it is missing, asks for the locale, runs the dry run, shows the report and runs the task with
+`--apply` only after you confirm. Step by step: [Import in the IDE](../getting-started.md#import-in-the-ide).
 
 ## What is read
 

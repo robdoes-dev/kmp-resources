@@ -41,9 +41,16 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
 ## Without a catalog
 
 If the project has no catalog yet, the *Catalog* tab explains how to create one and offers **Import existing
-strings.xml files…**. It asks for the locale of your `values/` directories and runs
-`kmpResourcesImport --default-locale=<locale> --apply` (see [Importing existing XML](../gradle/import.md)). The
-Gradle plugin must be applied in `settings.gradle.kts` for this to work.
+strings.xml files…**. It guides you through the import:
+
+1. If `settings.gradle.kts` does not apply the Gradle plugin, **Add and Sync** adds it and syncs Gradle.
+2. You choose the language of your `values/` directories from a list that filters while you type; translations found
+   in `values-xx` directories are shown and cannot be chosen.
+3. A dry run of `kmpResourcesImport` shows entries, files, modules, name clashes, duplicates and the full report.
+4. **Apply Import** writes the catalog and takes the resource files over, with a backup of every file.
+
+Details: [Import in the IDE](../getting-started.md#import-in-the-ide) and
+[Importing existing XML](../gradle/import.md).
 
 Until then, <kbd>Cmd</kbd>+<kbd>B</kbd> and quick documentation work on the XML files and the inspections stay
 active; editing features need the catalog.

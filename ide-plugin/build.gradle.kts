@@ -139,3 +139,11 @@ intellijPlatformTesting {
         }
     }
 }
+
+// The import adds the Gradle plugin in the same version as this IDE plugin. The version is written into a resource at
+// build time, because the platform APIs that return a plugin's own descriptor are internal.
+tasks.processResources {
+    val pluginVersion = providers.gradleProperty("pluginVersion")
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("kmp-resources-version.properties") { expand("version" to pluginVersion.get()) }
+}
