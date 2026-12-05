@@ -1,7 +1,36 @@
 # Getting started
 
-This page takes you from zero to a working catalog: apply the Gradle plugin, create or import the catalog, generate
-the resources and install the IDE plugin.
+This page takes you from zero to a working catalog. There are two ways:
+
+- **[In the IDE](#import-in-the-ide)** – the quickest way for a project that already has `strings.xml` files. The IDE
+  adds the Gradle plugin, runs the import as a dry run, shows the report and applies it after you confirm.
+- **[With Gradle, step by step](#1-apply-the-gradle-settings-plugin)** – for new projects, for CI, or if you prefer the
+  command line. Both ways run the same Gradle task and lead to the same result.
+
+## Import in the IDE
+
+1. **Install the IDE plugin** in IntelliJ IDEA or Android Studio: **Settings → Plugins → Marketplace**, search for
+   **KMP Resources**, install and restart (see [Install the IDE plugin](#4-install-the-ide-plugin)).
+2. **Open the catalog:** the **KMP Resources** tool window in the bottom bar, or **Tools → KMP Resources → Open KMP
+   Resources Catalog**. Without a catalog, the *Catalog* tab offers **Import existing strings.xml files…**. Click it.
+3. **Add the Gradle plugin** if the IDE asks for it. The import runs through the Gradle settings plugin; if
+   `settings.gradle.kts` does not apply it yet, **Add and Sync** adds it to the `plugins {}` block (same version as
+   the IDE plugin, one undoable change) and syncs Gradle. The import continues when the sync is done.
+4. **Choose the language of your `values/` folders**, the folders without a language suffix. The list contains every
+   locale Java knows; type to filter by tag (`de`) or name (`austria`), or type any other BCP 47 tag. Below the field
+   the IDE lists the translations it found (`values-de` …); their language is known, so they cannot be the default.
+5. **Read the preview.** The IDE runs `kmpResourcesImport` as a dry run, which changes nothing, and shows the number
+   of entries, files and modules, the name clashes and duplicate values, and the full
+   [report](gradle/import.md#the-report). **Apply Import** is disabled while the report lists *Blocking* problems;
+   fix them and start again.
+6. **Apply Import.** The IDE writes `kmp-resources.yml`, backs up every touched file to
+   `build/kmpResources/backup/import-<timestamp>/` and regenerates the resource files from the catalog. Their content
+   stays the same – the import is only applied if regenerating reproduces every original file. The *Catalog* tab
+   then shows all entries.
+7. **Clean up over time:** the filters *Name clashes* and *Duplicate values* in the
+   [catalog table](ide/catalog-table.md) list what the report found. Nothing in the build depends on it.
+8. **Commit** `kmp-resources.yml` together with the taken-over resource files and `settings.gradle.kts`, and
+   [add a check to CI](#5-add-a-check-to-ci).
 
 ## 1. Apply the Gradle settings plugin
 
@@ -51,9 +80,7 @@ Compose wins. Modules that the catalog does not mention are not touched.
     and takes over the existing resource files. The import is only applied if regenerating from the new catalog
     reproduces every original file. Details and all report sections: [Importing existing XML](gradle/import.md).
 
-    You can start the same import from the IDE: the empty *Catalog* tab offers **Import existing strings.xml
-    files…**. It adds the Gradle plugin to `settings.gradle.kts` if it is missing, asks for the language of the
-    `values/` folders, shows the dry-run report, and applies the import only after you confirm it.
+    The same import with a preview and a confirmation: [Import in the IDE](#import-in-the-ide).
 
 === "New project"
 
