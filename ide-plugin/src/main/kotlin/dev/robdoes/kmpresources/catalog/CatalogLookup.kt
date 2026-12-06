@@ -7,7 +7,6 @@ import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.settings.KmpResourcesSettings
 import dev.robdoes.kmpresources.core.model.ModulePath
-import dev.robdoes.kmpresources.core.model.ResourceType
 
 /**
  * Maps `Res.<type>.<accessor>` references in code to catalog entries.
@@ -31,8 +30,7 @@ internal object CatalogLookup {
      * [module] wins. If none is, any matching entry is returned, so navigation still lands somewhere sensible.
      */
     fun find(state: CatalogState.Loaded, accessor: String, xmlTag: String, module: ModulePath?): CatalogEntry? {
-        val type = ResourceType.fromXmlTag(xmlTag) ?: return null
-        val candidates = state.catalog.entries.values.filter { it.type == type && accessorOf(it.name) == accessor }
+        val candidates = state.entriesByAccessor[xmlTag to accessor].orEmpty()
         return candidates.firstOrNull { module != null && module in it.modules } ?: candidates.firstOrNull()
     }
 
