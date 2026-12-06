@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [2.0.1-rc.1]
+
+Release candidate for 2.0.1: faster lookups in large projects and threading fixes. No new features.
+
+### Fixed
+
+- **Generated XML banner in Android Studio 2026.2:** *Apply to catalog* and *Discard* no longer fail with a
+  threading error; the link callback ran without the write-intent lock needed to save the file.
+- **Cmd+B and quick documentation for `R.string.*`** without a catalog entry now find the declarations in
+  `res/values*/` again; before, only `Res.string.*` was found.
+- **Create resource (Alt+Enter)** adds the accessor import with a suspending write command and checks that the file
+  is still valid.
+- **Import:** the scan for translated `values-xx` folders shows progress, can be cancelled and stops when the
+  project closes.
+
+### Changed
+
+- **Faster in large projects.** Resource declarations are looked up through a file index instead of parsing every
+  resource XML after each change, and catalog lookups for folding, hover, Cmd+B and the format inspection no longer
+  scan all entries (2,000 lookups: 169 ms → 3 ms with 5,000 entries).
+- New load tests cover a project with 300 modules and 5,000 entries in the core and in the IDE plugin.
+
 ## [2.0.0]
 
 KMP Resources 2.0 is a rewrite: all strings, plurals and string arrays of a multi-module project live in one
@@ -131,7 +153,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1-rc.1...HEAD
+[2.0.1-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...2.0.1-rc.1
 [2.0.0]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0
 [2.0.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.1...2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-alpha.1...2.0.0-rc.1
