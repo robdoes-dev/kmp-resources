@@ -56,7 +56,7 @@ Every project of the build gets these tasks. They are no-ops for modules the cat
 
 | Task | Description |
 |---|---|
-| `generateKmpResources` | Generates this module's string resource files from the catalog. Never fails because of catalog content: if the catalog is invalid or the module has errors, it is skipped with a warning and its files stay as they are. See [Generation](generation.md). |
+| `generateKmpResources` | Generates this module's string resource files from the catalog. Fails if the catalog cannot be read (invalid YAML, unknown fields, invalid locales, …) and names file and line; no file is written. If only the module has errors (for example a name clash or a generated file edited by hand), it is skipped with a warning and its files stay as they are; the check tasks report them. See [Generation](generation.md). |
 | `syncKmpResources` | `generateKmpResources` plus the Compose accessor generation (`generateResourceAccessorsFor*`, `generateComposeResClass`) if the module has those tasks. Use it when you need `Res.string.*` updated without a full build. |
 | `checkKmpResources` | Fails on errors that concern this module: catalog errors of its entries and generated files that are missing, out of date, edited by hand or unreadable. Warnings are printed. Catalog-wide hints are only reported by `kmpResourcesCheck`. The module's `check` task depends on it. |
 
@@ -90,6 +90,19 @@ KMP Resources: 1 error(s), 1 warning(s)
 ```
 
 A problem that concerns several modules (for example a name clash) is listed under the first module only.
+
+### In CI
+
+Run the check as its own step **before** the build:
+
+```bash
+./gradlew kmpResourcesCheck
+./gradlew build
+```
+
+With `generateOnBuild = true`, `build` regenerates the resource files from the catalog before it compiles. A generated
+file that is out of date in the commit is therefore rewritten during `build` and no longer reported by its `check`
+tasks; only a `kmpResourcesCheck` that runs first sees the committed state.
 
 ## Configuration cache and Isolated Projects
 

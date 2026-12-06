@@ -8,14 +8,14 @@ internal class KmpFormatInspectionTest : BasePlatformTestCase() {
         super.setUp()
         myFixture.enableInspections(KmpFormatInspection::class.java)
 
-        // Setup the shared Dummy XML file once for all tests
+        // Setup the shared Dummy XML file once for all tests. Compose replaces only positional %1$s / %1$d.
         val xmlContent = """
             <resources>
                 <string name="no_args">Hello World</string>
-                <string name="one_arg">Hello %s</string>
+                <string name="one_arg">Hello %1${'$'}s</string>
                 <plurals name="plural_args">
                     <item quantity="one">1 item</item>
-                    <item quantity="other">%d items</item>
+                    <item quantity="other">%1${'$'}d items</item>
                 </plurals>
             </resources>
         """.trimIndent()

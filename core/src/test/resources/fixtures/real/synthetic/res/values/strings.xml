@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture, hand-made for KMP Resources tests (see SOURCES.md). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- F4: AAPT2 rejects this text without formatted="false". -->
+    <string name="page_of" formatted="false">%s von %s</string>
+    <string name="theme_label">Theme</string>
+    <!-- F5: tools:ignore only affects Lint, not AAPT2. -->
+    <string name="brand" tools:ignore="MissingTranslation">Acme</string>
+</resources>

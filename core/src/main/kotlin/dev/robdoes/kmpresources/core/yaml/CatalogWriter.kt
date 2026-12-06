@@ -56,6 +56,10 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
         appendLine("    maxEntries: ${catalog.settings.splitThreshold.maxEntries}")
         appendLine("    maxLocales: ${catalog.settings.splitThreshold.maxLocales}")
         appendLine("  defaultFileName: ${quote(catalog.settings.defaultFileName)}")
+        if (catalog.xmlNamespaces.isNotEmpty()) {
+            appendLine("xmlNamespaces:")
+            catalog.xmlNamespaces.toSortedMap().forEach { (prefix, uri) -> appendLine("  ${quote(prefix)}: ${quote(uri)}") }
+        }
         if (catalog.entries.isEmpty()) {
             appendLine("strings: {}")
             return@buildString
@@ -72,8 +76,13 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
         if (entry.name != EntryIds.defaultName(entry.id)) appendLine("    name: ${quote(entry.name)}")
         entry.context?.let { appendLine("    context: ${quote(it)}") }
         if (!entry.translatable) appendLine("    translatable: false")
+        if (!entry.formatted) appendLine("    formatted: false")
         entry.sourceSet?.let { appendLine("    sourceSet: ${quote(it)}") }
         if (entry.xmlComment) appendLine("    xmlComment: true")
+        if (entry.xmlAttributes.isNotEmpty()) {
+            appendLine("    xmlAttributes:")
+            entry.xmlAttributes.toSortedMap().forEach { (name, value) -> appendLine("      ${quote(name)}: ${quote(value)}") }
+        }
         entry.resolution?.let { appendLine("    resolution: ${it.yamlName}") }
         if (entry.duplicates.isNotEmpty()) {
             appendLine("    duplicates:")

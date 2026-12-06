@@ -12,7 +12,9 @@ import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
 import dev.robdoes.kmpresources.core.xml.ResourceXmlException
 import dev.robdoes.kmpresources.core.xml.SemanticHash
+import dev.robdoes.kmpresources.core.xml.XmlNamespaces
 import dev.robdoes.kmpresources.core.xml.XmlResourceElement
+import dev.robdoes.kmpresources.core.xml.XmlResourceFile
 
 /**
  * One existing resource XML file to import.
@@ -103,7 +105,9 @@ public object XmlImporter {
         // key → module → collected definition
         val definitions = sortedMapOf<String, MutableMap<ModulePath, Definition>>()
         val locales = linkedSetOf(defaultLocale)
-        val parsedFiles = mutableListOf<Pair<ImportSource, List<XmlResourceElement>>>()
+        val parsedFiles = mutableListOf<Pair<ImportSource, XmlResourceFile>>()
+        // prefix → namespace URIs it is bound to in the imported files
+        val namespaceUris = sortedMapOf<String, MutableSet<String>>()
 
         for (source in sources.sortedBy { it.displayPath }) {
             val locale = if (source.folder == ResourcePlatform.VALUES) defaultLocale else ResourcePlatform.localeOfFolder(source.folder)
@@ -122,9 +126,10 @@ public object XmlImporter {
                 skipped += "${source.displayPath}: contains ${file.otherElementCount} non-string resource(s); they stay in a separate file"
             }
             locales += locale
-            parsedFiles += source to file.elements
+            parsedFiles += source to file
 
             for (element in file.elements) {
+                blocking += checkAttributeNamespaces(source, file, element, namespaceUris)
                 if (source.platform == ResourcePlatform.COMPOSE && element.value.texts().any { "\\'" in it || "\\\"" in it }) {
                     legacyEscapes += "${source.displayPath}: '${element.name}' contains \\' or \\\", which Compose shows literally"
                 }
@@ -141,9 +146,49 @@ public object XmlImporter {
                     blocking += "${source.displayPath}: '${element.name}' is defined twice for '$locale' in ${source.module} with different values"
                     continue
                 }
+                val attributes = ElementAttributes(element.formatted, element.attributes)
+                if (locale in definition.attributes && definition.attributes[locale] != attributes) {
+                    blocking += "${source.displayPath}: '${element.name}' is defined twice for '$locale' in ${source.module} with different attributes " +
+                        "(${definition.attributes.getValue(locale)} and $attributes)"
+                    continue
+                }
                 definition.values[locale] = element.value
+                definition.attributes[locale] = attributes
+                definition.folders[locale] = source.folder
                 if (!element.translatable) definition.translatable = false
             }
+        }
+
+        // The catalog keeps formatted and xmlAttributes once per entry, so they must be the same in every locale.
+        for ((name, byModule) in definitions) {
+            for ((module, definition) in byModule) {
+                if (definition.attributes.values.distinct().size > 1) {
+                    val perFolder = definition.attributes.entries.joinToString("; ") { (locale, attributes) -> "${definition.folders[locale]}: $attributes" }
+                    blocking += "$module: '$name' has different attributes per locale ($perFolder); the catalog keeps one set " +
+                        "per entry, so regenerating would change some files. Make them the same in every values folder first"
+                }
+            }
+        }
+        // Prefixes the catalog can express: declared somewhere, and predefined ones only with their standard URI.
+        val keptPrefixes = mutableSetOf<String>()
+        for ((prefix, uris) in namespaceUris) {
+            if (uris.size > 1) {
+                blocking += "The namespace prefix '$prefix' is bound to different URIs (${uris.joinToString()}); the catalog keeps one URI per prefix. Use one prefix per URI first"
+            }
+            val standard = XmlNamespaces.PREDEFINED[prefix]
+            if (standard != null && uris.any { it != standard }) {
+                blocking += "The namespace prefix '$prefix' is bound to ${uris.joinToString()} instead of $standard; the catalog cannot keep that"
+            } else if (uris.isNotEmpty()) {
+                keptPrefixes += prefix
+            }
+        }
+        // For conflicting prefixes (already blocking) the first URI keeps the catalog consistent.
+        val xmlNamespaces = namespaceUris.filterKeys { it in keptPrefixes && it !in XmlNamespaces.PREDEFINED }
+            .mapValuesTo(sortedMapOf()) { it.value.first() }
+        // Attributes that cannot be kept are already reported as blocking; leaving them out keeps the catalog valid.
+        fun keepable(attributes: Map<String, String>): Map<String, String> = attributes.filterKeys { name ->
+            val prefix = XmlNamespaces.prefixOf(name)
+            name != "xmlns" && prefix != "xmlns" && (prefix == null || prefix == XmlNamespaces.XML_PREFIX || prefix in keptPrefixes)
         }
 
         val moduleSourceSets = moduleSourceSets(parsedFiles.map { it.first })
@@ -168,6 +213,9 @@ public object XmlImporter {
                     name = name,
                     translatable = definition.translatable,
                     sourceSet = sourceSet,
+                    // Locales disagreeing is reported above; the default locale (or the first one found) wins.
+                    formatted = definition.preferredAttributes(defaultLocale).formatted,
+                    xmlAttributes = keepable(definition.preferredAttributes(defaultLocale).attributes),
                 )
                 id
             }
@@ -179,7 +227,7 @@ public object XmlImporter {
         duplicates.forEach { group ->
             group.keys.forEach { id -> entries[id] = entries.getValue(id).copy(duplicates = group.keys - id) }
         }
-        val catalog = Catalog(defaultLocale, orderedLocales, entries)
+        val catalog = Catalog(defaultLocale, orderedLocales, entries, xmlNamespaces = xmlNamespaces)
         blocking += verify(catalog, parsedFiles, moduleSourceSets)
 
         return ImportResult(
@@ -194,18 +242,20 @@ public object XmlImporter {
      */
     private fun verify(
         catalog: Catalog,
-        parsedFiles: List<Pair<ImportSource, List<XmlResourceElement>>>,
+        parsedFiles: List<Pair<ImportSource, XmlResourceFile>>,
         moduleSourceSets: Map<ModulePath, String>,
     ): List<String> {
-        val originalByDir = parsedFiles.groupBy({ (source, _) -> Triple(source.module, source.platform, source.platform.valuesDir(source.sourceSet, source.folder)) }, { it.second })
-            .mapValues { (_, lists) -> lists.flatten() }
+        val filesByDir = parsedFiles.groupBy({ (source, _) -> Triple(source.module, source.platform, source.platform.valuesDir(source.sourceSet, source.folder)) }, { it.second })
         val problems = mutableListOf<String>()
-        originalByDir.keys.map { it.first to it.second }.distinct().forEach { (module, platform) ->
+        filesByDir.keys.map { it.first to it.second }.distinct().forEach { (module, platform) ->
             val planned = ResourceGenerator.plan(catalog, module, platform, moduleSourceSets.getValue(module)).files.associateBy { it.relativeDir }
-            originalByDir.filterKeys { it.first == module && it.second == platform }.forEach { (dirKey, original) ->
+            filesByDir.filterKeys { it.first == module && it.second == platform }.forEach { (dirKey, files) ->
                 val dir = dirKey.third
-                val generated = planned[dir]?.elements.orEmpty()
-                if (SemanticHash.of(generated) != SemanticHash.of(original)) {
+                val original = files.flatMap { it.elements }
+                val originalNamespaces = files.fold(emptyMap<String, String>()) { namespaces, file -> namespaces + file.namespaces }
+                val plannedFile = planned[dir]
+                val generated = plannedFile?.elements.orEmpty()
+                if (SemanticHash.of(generated, plannedFile?.namespaces.orEmpty()) != SemanticHash.of(original, originalNamespaces)) {
                     val originalNames = original.map { it.name }.toSet()
                     val generatedNames = generated.map { it.name }.toSet()
                     val lost = (originalNames - generatedNames).sorted()
@@ -240,12 +290,56 @@ public object XmlImporter {
             .map { (typeAndValue, group) -> DuplicateValueGroup(typeAndValue.first, typeAndValue.second, group.map { it.id }.sorted()) }
             .sortedBy { it.keys.first() }
 
+    /**
+     * Blocking findings for the attribute namespaces of [element] in [file]; records the URI of every used prefix in
+     * [namespaceUris]. Namespaces declared on the element itself and undeclared prefixes cannot be kept.
+     */
+    private fun checkAttributeNamespaces(
+        source: ImportSource,
+        file: XmlResourceFile,
+        element: XmlResourceElement,
+        namespaceUris: MutableMap<String, MutableSet<String>>,
+    ): List<String> {
+        val problems = mutableListOf<String>()
+        for (name in element.attributes.keys) {
+            val prefix = XmlNamespaces.prefixOf(name)
+            when {
+                name == "xmlns" || prefix == "xmlns" ->
+                    problems += "${source.displayPath}: '${element.name}' declares the namespace '$name' on the element; " +
+                        "the catalog keeps namespaces on <resources> only. Move the declaration there first"
+                prefix == null || prefix == XmlNamespaces.XML_PREFIX -> Unit
+                else -> {
+                    // An undeclared prefix is recorded without a URI, so its attributes are left out of the catalog.
+                    val uris = namespaceUris.getOrPut(prefix) { sortedSetOf() }
+                    when (val uri = file.namespaces[prefix]) {
+                        null -> problems += "${source.displayPath}: '${element.name}' uses the attribute '$name', but the prefix '$prefix' is not declared on <resources>"
+                        else -> uris += uri
+                    }
+                }
+            }
+        }
+        return problems
+    }
+
+    /** `formatted` and the other attributes of one element, compared across locales. */
+    private data class ElementAttributes(val formatted: Boolean, val attributes: Map<String, String>) {
+        override fun toString(): String =
+            (listOfNotNull("formatted=\"false\"".takeUnless { formatted }) + attributes.map { (k, v) -> "$k=\"$v\"" })
+                .joinToString(" ").ifEmpty { "no attributes" }
+    }
+
     /** Mutable accumulator for one key in one module. */
     private class Definition(val type: ResourceType, val sourceSet: String, val platform: ResourcePlatform) {
         val values: MutableMap<LocaleTag, ResourceValue> = linkedMapOf()
+        val attributes: MutableMap<LocaleTag, ElementAttributes> = linkedMapOf()
+        val folders: MutableMap<LocaleTag, String> = linkedMapOf()
         var translatable: Boolean = true
 
-        fun signature(): Any = listOf(type, translatable, values.toSortedMap())
+        /** The attributes of [defaultLocale], or of the first locale found if the default locale has none. */
+        fun preferredAttributes(defaultLocale: LocaleTag): ElementAttributes =
+            attributes[defaultLocale] ?: attributes.values.firstOrNull() ?: ElementAttributes(true, emptyMap())
+
+        fun signature(): Any = listOf(type, translatable, values.toSortedMap(), attributes.toSortedMap())
     }
 
     private fun ResourceValue.texts(): List<String> = when (this) {

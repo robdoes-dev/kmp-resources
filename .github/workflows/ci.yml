@@ -26,6 +26,13 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/staging' }}
       - name: Check
         run: ./gradlew check buildPlugin --console=plain
+      - name: Require aapt2
+        # The AAPT2 compatibility test skips without an Android SDK; fail here instead of skipping silently.
+        run: ls "$ANDROID_HOME"/build-tools/*/aapt2
+      - name: Compose runtime checks (demo)
+        # Resolves strings with the real Compose resources runtime (locale fallback, placeholders).
+        working-directory: samples/demo
+        run: ./gradlew :composeRuntimeCheck:jvmTest --console=plain
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4

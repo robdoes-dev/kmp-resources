@@ -16,7 +16,7 @@ schemaVersion: 1
 defaultLocale: en-US
 locales:
   - en-US
-  - de-DE
+  - de
 settings:
   layout: auto
   splitThreshold:
@@ -32,7 +32,7 @@ strings:
       - ":feature:settings"
     values:
       en-US: "Save"
-      de-DE: "Speichern"
+      de: "Speichern"
   ":feature:timer/remaining":         # module-specific entry: ":module/name"
     type: plural
     modules:
@@ -41,7 +41,7 @@ strings:
       en-US:
         one: "%d minute left"
         other: "%d minutes left"
-      de-DE:
+      de:
         one: "Noch %d Minute"
         other: "Noch %d Minuten"
   ":feature:timer/weekdays":
@@ -52,7 +52,7 @@ strings:
       en-US:
         - "Mon"
         - "Tue"
-      de-DE:
+      de:
         - "Mo"
         - "Di"
   app_name:
@@ -72,6 +72,7 @@ strings:
 | `defaultLocale` | yes | BCP 47 tag of the language in the unqualified `values/` directories, e.g. `en-US`. |
 | `locales` | no | All locales of the project. The default locale is always included, even if it is missing from the list. |
 | `settings` | no | Team settings, see [below](#settings). Defaults apply when omitted. |
+| `xmlNamespaces` | no | Namespace URIs by prefix for prefixed [`xmlAttributes`](#xml-attributes), e.g. `my: "urn:example:custom"`. `tools` is predefined and needs no entry. |
 | `strings` | no | The entries, keyed by id. May be empty (`strings: {}`). |
 
 Any other field is reported as an error.
@@ -94,6 +95,13 @@ How a locale becomes a directory name depends on the module:
 
 For you this means: Compose modules get no file for such a locale, so users with that language see the default
 text; Android modules are not affected.
+
+**Prefer the plain language (`de`) over a region (`de-DE`)** unless you really ship regional variants. Compose
+Multiplatform looks for the exact language and region, then for the plain language, then uses the default values – it
+never falls back from `de-AT` to `de-DE`. With only `de-DE`, users in Austria or Switzerland see the default (e.g.
+English) texts. Android 7+ would fall back to `de-DE`, Compose does not. The validator reports this as
+`region-without-base-language`
+([Compose source](https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/ResourceEnvironment.kt)).
 
 ## Entry ids and names
 
@@ -128,11 +136,52 @@ several modules have identical definitions of a name, and module-qualified ids f
 | `context` | – | Free text for translators and reviewers (shown in the IDE as *Comment*). Not written to XML unless `xmlComment: true`. |
 | `xmlComment` | `false` | Also write `context` as an XML comment above the generated element. |
 | `translatable` | `true` | `false` for texts that must not be translated (brand names, …). Rendered as `translatable="false"` and only generated for the default locale; translations of such entries are ignored with a warning. |
+| `formatted` | `true` | `false` writes `formatted="false"` on the element in every locale. AAPT2 then does not check the text as a format string; it needs this for texts with several non-positional placeholders such as `"%s von %s"`, which it rejects otherwise. |
 | `sourceSet` | module default | Generate into another source set of the module, e.g. `androidMain`. Normally not needed, see [Generation](../gradle/generation.md#where-files-go). |
+| `xmlAttributes` | `{}` | Further attributes written on the element in every locale, see [XML attributes](#xml-attributes). |
 | `duplicates` | `[]` | Ids of other entries with the same type and default value. Maintained by the tooling as a merge hint; informational only. |
 | `resolution` | – | `separate` marks a [name clash](validation.md#name-clash) as intentional. |
 
 Unknown fields, duplicate keys and values that do not match `type` are errors with file name and line.
+
+### XML attributes
+
+`xmlAttributes` keeps attributes that the catalog has no own field for, such as `tools:ignore` (Lint) or `product`,
+so that an [import](../gradle/import.md) loses nothing. Keys are the qualified attribute names as written in XML,
+values are texts; both are written quoted and sorted by name:
+
+```yaml
+xmlNamespaces:
+  "my": "urn:example:custom"
+strings:
+  brand:
+    xmlAttributes:
+      "my:origin": "crowdin"
+      "tools:ignore": "MissingTranslation"
+    modules:
+      - ":app"
+    values:
+      en-US: "Acme"
+```
+
+generates
+
+```xml
+<resources xmlns:my="urn:example:custom" xmlns:tools="http://schemas.android.com/tools">
+    <string name="brand" my:origin="crowdin" tools:ignore="MissingTranslation">Acme</string>
+</resources>
+```
+
+Rules:
+
+- The attributes belong to the entry, not to a locale: every generated locale gets the same set.
+- `name`, `translatable` and `formatted` are not allowed here (use the entry fields), and neither are namespace
+  declarations (`xmlns:…`).
+- A prefix other than `tools` and `xml` must be declared in the root field `xmlNamespaces`. `tools` stands for
+  `http://schemas.android.com/tools` and cannot be bound to another URI.
+- Each generated file declares only the namespaces its elements use, on `<resources>`.
+- Compose Multiplatform reads only `name` (and `quantity` on plural items), so `formatted` and `xmlAttributes` do
+  nothing there; they are still written, so files imported from Compose modules stay the same.
 
 ## Values
 
@@ -145,7 +194,7 @@ runtime. An explicit `null` (or `~`) means the same.
     ```yaml
     values:
       en-US: "Hello %1$s"
-      de-DE: "Hallo %1$s"
+      de: "Hallo %1$s"
     ```
 
 === "plural"
@@ -177,6 +226,7 @@ Catalog texts are **plain text**. Do not write XML or Android escapes:
 - a line break is a real line break (`"\n"` inside a double-quoted YAML string);
 - `&`, `<` and `>` are written as-is; XML entity escaping happens during generation;
 - leading, trailing and repeated spaces are preserved – the generator protects them from AAPT2 whitespace collapsing.
+  AAPT2 only collapses ASCII whitespace; a non-breaking space (U+00A0) is kept as it is, also at the start or end.
 
 A literal `\'` or `\"` in a text is almost always a leftover from old XML and is reported as `literal-escape`:
 Compose Multiplatform would show the backslash in the UI.

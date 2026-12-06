@@ -145,6 +145,9 @@ internal class CatalogEntryDialog(
             xmlComment = xmlCommentBox.isSelected,
             duplicates = original?.duplicates.orEmpty(),
             resolution = original?.resolution,
+            // Not editable in the dialog; kept so editing an entry does not drop them.
+            formatted = original?.formatted ?: true,
+            xmlAttributes = original?.xmlAttributes.orEmpty(),
         )
     }
 

@@ -57,6 +57,8 @@ public class CatalogValidator(
         public const val SPLIT_RECOMMENDED: String = "split-recommended"
         public const val SUSPECTED_RENAME: String = "suspected-rename"
         public const val LITERAL_ESCAPE: String = "literal-escape"
+        public const val COMPOSE_UNSUPPORTED_PLACEHOLDER: String = "compose-unsupported-placeholder"
+        public const val REGION_WITHOUT_LANGUAGE: String = "region-without-base-language"
     }
 
     /** Runs all checks on [catalog]. */
@@ -142,6 +144,29 @@ public class CatalogValidator(
             }
         }
         if (default != null) checkConsistency(key, catalog.defaultLocale, default, entry.values, problems)
+        checkComposePlaceholders(entry, context, problems)
+    }
+
+    /**
+     * Compose Multiplatform replaces only `%<n>$s` and `%<n>$d` (`replaceWithArgs` in
+     * https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/StringResourcesUtils.kt);
+     * any other specifier (`%s`, `%d`, `%.2f`, `%1$.2f`, `%%`) is shown literally in modules that use Compose
+     * resources. Android supports them all, so only the Compose modules of the entry are affected.
+     */
+    private fun checkComposePlaceholders(entry: CatalogEntry, context: ValidationContext, problems: MutableList<CatalogProblem>) {
+        val platforms = context.modulePlatforms ?: return
+        val composeModules = entry.modules.filter { platforms[it] == ResourcePlatform.COMPOSE }
+        if (composeModules.isEmpty()) return
+        val unsupported = entry.values.values
+            .flatMap { value -> value.texts().flatMap { FormatArgs.unsupportedSpecifiers(it, ResourcePlatform.COMPOSE) } }
+            .distinct()
+        if (unsupported.isEmpty()) return
+        problems += problem(
+            WARNING, Codes.COMPOSE_UNSUPPORTED_PLACEHOLDER, entry.id,
+            "'${entry.id}' uses ${unsupported.joinToString { "'$it'" }}, which Compose Multiplatform does not replace and shows " +
+                "literally in ${composeModules.joinToString()}. Compose supports only positional %1\$s and %1\$d.",
+            composeModules,
+        )
     }
 
     private fun checkPlural(key: String, locale: LocaleTag, value: ResourceValue.Plural, problems: MutableList<CatalogProblem>) {
@@ -268,6 +293,31 @@ public class CatalogValidator(
                     fileNames.baseFileName, null,
                     "Locale '$locale' cannot be expressed as a Compose Multiplatform resource qualifier (only language and 2-letter region are supported); it is skipped for ${composeModules.joinToString()}, which show the default text instead",
                     WARNING, code = Codes.UNSUPPORTED_LOCALE,
+                )
+            }
+        checkRegionsWithoutLanguage(catalog, composeModules, problems)
+    }
+
+    /**
+     * Compose Multiplatform resolves a locale as exact language + region, else the same language without region, else
+     * the unqualified default values (`filterByLocale` / `filterBy` in
+     * https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/ResourceEnvironment.kt).
+     * A region locale (`de-DE`) without its plain language (`de`) therefore gives other regions (`de-AT`) the default
+     * texts. No warning when the language equals the default locale's language: the default values already are it.
+     */
+    private fun checkRegionsWithoutLanguage(catalog: Catalog, composeModules: List<ModulePath>, problems: MutableList<CatalogProblem>) {
+        val tags = catalog.locales.map { it.value }.toSet()
+        catalog.locales
+            .filter { it != catalog.defaultLocale && it.value != it.language }
+            .filter { ResourcePlatform.COMPOSE.valuesFolder(it, isDefault = false) != null }
+            .filter { it.language != catalog.defaultLocale.language && it.language !in tags }
+            .forEach { locale ->
+                problems += CatalogProblem(
+                    fileNames.baseFileName, null,
+                    "Locale '$locale' has a region but the catalog has no plain '${locale.language}'. Compose Multiplatform does not fall " +
+                        "back between regions, so other '${locale.language}' regions show the default text in ${composeModules.joinToString()}. " +
+                        "Add the locale '${locale.language}'.",
+                    WARNING, code = Codes.REGION_WITHOUT_LANGUAGE,
                 )
             }
     }

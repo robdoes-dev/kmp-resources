@@ -1,10 +1,16 @@
 package dev.robdoes.kmpresources.core.validate
 
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
+
 /**
- * Analyzes `java.util.Formatter` style placeholders (`%s`, `%1$d`, `%.2f`) as used by Android `getString(…)`
- * and Compose Multiplatform `stringResource(…, args)`.
+ * Analyzes format placeholders as the target platform replaces them at runtime.
  *
- * `%%` (literal percent) and `%n` (line separator) are not arguments.
+ * - [ResourcePlatform.ANDROID] (`getString(…)`, `stringResource(R.string.x, …)`) follows `java.util.Formatter`:
+ *   `%s`, `%1$d`, `%.2f`, `%1$.2f`, … each take an argument.
+ * - [ResourcePlatform.COMPOSE] (`stringResource(Res.string.x, …)`, `getString(Res.string.x, …)`) replaces only
+ *   `%<n>$s` and `%<n>$d`; every other specifier stays literally in the UI and takes no argument.
+ *
+ * `%%` (literal percent) and `%n` (line separator) are never arguments.
  */
 public object FormatArgs {
 
@@ -18,8 +24,21 @@ public object FormatArgs {
      */
     private val PATTERN = Regex("""%(?:(\d+)\$)?[-#+0,(<]*\d*(?:\.\d+)?([bBhHsScCdoxXeEfgGaAtTn%])""")
 
-    /** Returns all argument placeholders of [text] in order of appearance. */
-    public fun placeholders(text: String): List<Placeholder> {
+    /**
+     * The only placeholders Compose Multiplatform replaces: regex `%(\d+)\$[ds]` in `replaceWithArgs`, see
+     * https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/StringResourcesUtils.kt
+     * and https://kotlinlang.org/docs/multiplatform/compose-multiplatform-resources-usage.html ("String templates").
+     */
+    private val COMPOSE_PATTERN = Regex("""%(\d+)\$([ds])""")
+
+    /**
+     * Returns all argument placeholders of [text] in order of appearance, as [platform] replaces them.
+     * The default [ResourcePlatform.ANDROID] means `java.util.Formatter` semantics.
+     */
+    public fun placeholders(text: String, platform: ResourcePlatform = ResourcePlatform.ANDROID): List<Placeholder> {
+        if (platform == ResourcePlatform.COMPOSE) {
+            return COMPOSE_PATTERN.findAll(text).map { Placeholder(it.groupValues[1].toInt(), it.groupValues[2].single()) }.toList()
+        }
         var implicit = 0
         return PATTERN.findAll(text).mapNotNull { match ->
             val conversion = match.groupValues[2].single()
@@ -29,8 +48,18 @@ public object FormatArgs {
         }.toList()
     }
 
-    /** Number of arguments a caller must pass: the highest position used. */
-    public fun requiredArgumentCount(text: String): Int = placeholders(text).maxOfOrNull { it.index } ?: 0
+    /** Number of arguments a caller must pass on [platform]: the highest position used. */
+    public fun requiredArgumentCount(text: String, platform: ResourcePlatform = ResourcePlatform.ANDROID): Int =
+        placeholders(text, platform).maxOfOrNull { it.index } ?: 0
+
+    /**
+     * Format specifiers in [text] that [platform] does not replace and therefore shows literally, e.g. `%s`, `%.2f`,
+     * `%1$.2f` or `%%` on Compose. Always empty for Android, which supports every `java.util.Formatter` specifier.
+     */
+    public fun unsupportedSpecifiers(text: String, platform: ResourcePlatform): List<String> {
+        if (platform != ResourcePlatform.COMPOSE) return emptyList()
+        return PATTERN.findAll(text).map { it.value }.filterNot { COMPOSE_PATTERN.matches(it) }.toList()
+    }
 
     /**
      * The argument signature of [text]: position → conversion kind. Used to compare translations; `s` accepts any

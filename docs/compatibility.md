@@ -21,7 +21,7 @@ problems in the [issue tracker](https://github.com/robdoes-dev/kmp-resources/iss
 | Configuration cache | supported by design |
 | Isolated Projects | supported by design (each project is configured from within itself) |
 | Compose Multiplatform | **1.7** or newer (detected via plugin `org.jetbrains.compose`) |
-| Android Gradle Plugin | **8.5** or newer (detected via `com.android.application`, `com.android.library`, `com.android.dynamic-feature`) |
+| Android Gradle Plugin | **8.5** or newer (detected via `com.android.application`, `com.android.library`, `com.android.dynamic-feature`, `com.android.kotlin.multiplatform.library`) |
 | Kotlin | **2.0** or newer |
 
 ## IDE plugin

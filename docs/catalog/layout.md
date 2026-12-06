@@ -21,12 +21,12 @@ readable.
 
     ```text
     kmp-resources.yml
-    kmp-resources.de-DE.yml
+    kmp-resources.de.yml
     kmp-resources.fr-FR.yml
     ```
 
-    ```yaml title="kmp-resources.de-DE.yml"
-    # KMP Resources – translations for 'de-DE'. Edit via the KMP Resources IDE plugin; keys are defined in kmp-resources.yml.
+    ```yaml title="kmp-resources.de.yml"
+    # KMP Resources – translations for 'de'. Edit via the KMP Resources IDE plugin; keys are defined in kmp-resources.yml.
     strings:
       generic_save: "Speichern"
       ":feature:timer/remaining":

@@ -29,3 +29,5 @@ include(":core:designsystem")
 include(":feature:timer")
 include(":feature:settings")
 include(":androidApp")
+// Test-only module: verifies the Compose resources runtime behaviour KMP Resources relies on (jvmTest).
+include(":composeRuntimeCheck")

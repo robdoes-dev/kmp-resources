@@ -7,6 +7,9 @@
     <vendor email="kmp-resources@rob-does.dev" url="https://www.rob-does.dev">rob-does.dev</vendor>
     <depends>com.intellij.modules.platform</depends>
     <depends>org.jetbrains.kotlin</depends>
+    <!-- Sync, import and project refresh run Gradle tasks through the external system API with the GRADLE system id;
+         without the bundled Gradle plugin no such system is registered and these features fail. -->
+    <depends>com.intellij.gradle</depends>
 
     <description><![CDATA[
     <p>One catalog for the string resources of all modules: KMP Resources keeps the strings, plurals and string arrays of a multi-module Kotlin Multiplatform or Android project in a single YAML file, <code>kmp-resources.yml</code>. The companion Gradle plugin generates the <code>strings.xml</code> files in <code>composeResources</code> (Compose Multiplatform) and <code>res</code> (Android) of every module from it; this IDE plugin is the editor.</p>

@@ -6,14 +6,17 @@ and – except for syntax errors – a stable code.
 ## How problems affect the build
 
 - **Syntax errors** (invalid YAML, unknown fields, invalid ids, locales or module paths, values that do not match the
-  entry type): the catalog cannot be read. Nothing is generated; every module keeps its current files.
+  entry type): the catalog cannot be read. `kmpResourcesSync`, `generateKmpResources` and every build that generates
+  through `generateOnBuild` (for example `assemble`) **fail** with the problems and the file and line where the parser
+  found them. Nothing is generated; every module keeps its current files until the catalog is fixed.
 - **Errors** belong to the modules of the affected entry. `generateKmpResources` skips **those modules** with a
   warning and keeps their current files; all other modules are generated normally. `checkKmpResources` and
   `kmpResourcesCheck` fail.
 - **Warnings** never block generation. They are printed by the check tasks and shown in the IDE.
 
-Generation itself never fails the build because of catalog content – use the [check tasks](../gradle/tasks.md#checking)
-to turn problems into failures, for example in CI.
+Apart from an unreadable catalog, generation does not fail the build because of catalog content: modules with errors
+are skipped with a warning. Use the [check tasks](../gradle/tasks.md#checking) to turn those problems into failures,
+for example in CI.
 
 In the IDE, rows with problems get a status icon in the catalog table (red: error, red triangle: name clash, yellow:
 warning, blue: duplicate value), the detail pane below the table explains them, and the edit dialog validates while
@@ -38,6 +41,8 @@ you type: errors disable *Save*, warnings are shown but allow saving.
 | `literal-escape` | warning | A text contains `\'` or `\"`, usually an old XML escape. Compose Multiplatform shows the backslash. | Write `'` / `"` without backslash; the generator escapes for Android. |
 | `unknown-module` | error | *IDE only.* The entry targets a module the IDE does not know from the Gradle import (typo, module removed). Gradle reports the same as "Module … is not part of this build" in `kmpResourcesCheck`. | Fix the module path or remove it from the entry. |
 | `unsupported-locale` | warning | A locale cannot be expressed as a Compose Multiplatform folder qualifier (only language and 2-letter region, e.g. `zh-Hant-TW` is not possible); it is skipped for Compose modules, which show the default text instead. Reported by the IDE, `kmpResourcesCheck` and during generation. | Use a supported locale, or accept that Compose modules fall back to the default text. |
+| `compose-unsupported-placeholder` | warning | The entry is generated into a Compose Multiplatform module and uses a placeholder Compose does not replace. Compose replaces only `%1$s` and `%1$d` ([`replaceWithArgs`](https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/StringResourcesUtils.kt)); `%s`, `%d`, `%.2f`, `%1$.2f` and `%%` are shown literally. Android modules support all of them. | Use positional `%1$s` / `%1$d`, and format numbers in code before passing them. |
+| `region-without-base-language` | warning | A Compose Multiplatform module exists and a locale has a region (`de-DE`), but the catalog has no plain language (`de`). Compose falls back from `de-AT` to `de`, then to the default values, never to `de-DE` ([`ResourceEnvironment`](https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/ResourceEnvironment.kt)), so other regions show the default text. Not reported for the default locale's language. | Add the plain language as a locale, or use it instead of the region locale. |
 | `split-recommended` | warning | `layout: inline` is set explicitly, but the catalog exceeds the split threshold. | Use `layout: auto` or `split`, see [File layout](layout.md). |
 
 ### Name clash

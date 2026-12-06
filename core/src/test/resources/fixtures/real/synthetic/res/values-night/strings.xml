@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture, hand-made for KMP Resources tests (see SOURCES.md). -->
+<resources>
+    <string name="theme_label">Dark theme</string>
+</resources>

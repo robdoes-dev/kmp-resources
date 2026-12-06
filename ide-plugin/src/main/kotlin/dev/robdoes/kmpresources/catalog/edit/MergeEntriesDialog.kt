@@ -114,6 +114,9 @@ internal class MergeEntriesDialog(
             translatable = sources.any { it.translatable },
             sourceSet = sources.mapNotNull { it.sourceSet }.distinct().singleOrNull(),
             xmlComment = sources.any { it.xmlComment },
+            // formatted="false" from any source keeps AAPT2 from rejecting the merged text.
+            formatted = sources.all { it.formatted },
+            xmlAttributes = sources.fold(emptyMap()) { attributes, source -> source.xmlAttributes + attributes },
         )
     }
 

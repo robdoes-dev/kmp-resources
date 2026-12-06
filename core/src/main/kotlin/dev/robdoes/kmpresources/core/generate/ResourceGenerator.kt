@@ -7,6 +7,7 @@ import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
 import dev.robdoes.kmpresources.core.xml.SemanticHash
+import dev.robdoes.kmpresources.core.xml.XmlNamespaces
 import dev.robdoes.kmpresources.core.xml.XmlResourceElement
 
 /**
@@ -16,6 +17,7 @@ import dev.robdoes.kmpresources.core.xml.XmlResourceElement
  * @property locale the locale of this directory.
  * @property elements the string resources to write, sorted by type and name.
  * @property comments XML comments per element name (from `context` when `xmlComment: true`).
+ * @property namespaces namespace declarations for the prefixed attributes of [elements] (prefix → URI), sorted.
  * @property hash the [SemanticHash] of [elements]; also stored in the file marker.
  */
 public data class PlannedResourceFile(
@@ -23,12 +25,13 @@ public data class PlannedResourceFile(
     val locale: LocaleTag,
     val elements: List<XmlResourceElement>,
     val comments: Map<String, String>,
+    val namespaces: Map<String, String> = emptyMap(),
 ) {
-    val hash: String by lazy { SemanticHash.of(elements) }
+    val hash: String by lazy { SemanticHash.of(elements, namespaces) }
 
     /** Renders the file content for [platform]. */
     public fun render(platform: ResourcePlatform, sourceFile: String): String =
-        ResourceXml.render(elements, platform, sourceFile, comments)
+        ResourceXml.render(elements, platform, sourceFile, comments, namespaces)
 }
 
 /**
@@ -48,7 +51,10 @@ public data class ModuleGenerationPlan(
 ) {
     /** Fingerprint over all planned files; changes whenever anything this module generates changes. */
     val fingerprint: String by lazy {
-        SemanticHash.of(files.flatMap { file -> file.elements.map { it.copy(name = "${file.relativeDir}/${it.name}") } })
+        SemanticHash.of(
+            files.flatMap { file -> file.elements.map { it.copy(name = "${file.relativeDir}/${it.name}") } },
+            files.fold(emptyMap()) { namespaces, file -> namespaces + file.namespaces },
+        )
     }
 }
 
@@ -99,11 +105,13 @@ public object ResourceGenerator {
                 .toSortedMap()
                 .forEach { (sourceSet, group) ->
                     val sorted = group.sortedWith(compareBy({ it.type.ordinal }, { it.name }))
+                    val elements = sorted.map { it.toElement(locale, isDefault) }
                     files += PlannedResourceFile(
                         relativeDir = platform.valuesDir(sourceSet, folder),
                         locale = locale,
-                        elements = sorted.map { it.toElement(locale, isDefault) },
+                        elements = elements,
                         comments = sorted.filter { it.xmlComment && !it.context.isNullOrBlank() }.associate { it.name to it.context!! },
+                        namespaces = XmlNamespaces.declarationsFor(elements, catalog.xmlNamespaces),
                     )
                 }
         }
@@ -116,5 +124,7 @@ public object ResourceGenerator {
         value = values.getValue(locale),
         // translatable="false" only makes sense on the default value; other locales never contain such entries.
         translatable = translatable || !isDefault,
+        formatted = formatted,
+        attributes = xmlAttributes,
     )
 }

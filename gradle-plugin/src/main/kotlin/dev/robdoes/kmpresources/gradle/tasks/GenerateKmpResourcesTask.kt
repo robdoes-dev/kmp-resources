@@ -13,6 +13,7 @@ import dev.robdoes.kmpresources.gradle.internal.format
 import dev.robdoes.kmpresources.gradle.internal.moduleProblems
 import dev.robdoes.kmpresources.gradle.internal.unsupportedLocaleMessage
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
@@ -27,9 +28,10 @@ import java.time.format.DateTimeFormatter
 /**
  * Generates the string resource files of one module from the catalog.
  *
- * The task never fails the build because of catalog content: if the catalog is invalid or the module has
- * unresolved problems (e.g. a name clash), the module is skipped with a warning and its existing files stay as they
- * are. Use `checkKmpResources` to turn such problems into build failures.
+ * If the catalog cannot be read (invalid YAML, unknown fields, invalid locales, ...), the task fails and lists the
+ * problems with file and line; no file is written. If only this module has unresolved problems (e.g. a name clash or
+ * a generated file edited by hand), the module is skipped with a warning and its existing files stay as they are;
+ * use `checkKmpResources` to turn such problems into build failures.
  */
 @UntrackedTask(because = "Writes into source directories; files are only rewritten when their content changes")
 public abstract class GenerateKmpResourcesTask : DefaultTask() {
@@ -50,6 +52,10 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     @get:Input
     @get:Optional
     public abstract val platform: Property<ResourcePlatform>
+
+    /** Whether the module applies `com.android.kotlin.multiplatform.library` (Android resources in `androidMain`). */
+    @get:Input
+    public abstract val kmpAndroidLibrary: Property<Boolean>
 
     /** Overwrite generated files that were edited by hand (`-PkmpResources.overwriteModified=true`). */
     @get:Input
@@ -73,10 +79,10 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
         }
         val catalog = when (val result = catalogFiles.parse()) {
             is CatalogParseResult.Success -> result.catalog
-            is CatalogParseResult.Failure -> {
-                logger.warn("KMP Resources: catalog is invalid, {} keeps its current resources:\n{}", module, result.problems.format())
-                return
-            }
+            is CatalogParseResult.Failure -> throw GradleException(
+                "KMP Resources: the catalog ${catalogFiles.baseFile.path} cannot be read; nothing was generated for $module. " +
+                    "Fix these problems:\n" + result.problems.joinToString("\n") { "  $it" },
+            )
         }
         if (module !in catalog.modules) {
             logger.info("KMP Resources: {} is not referenced by the catalog", module)
@@ -101,7 +107,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             return
         }
 
-        val plan = ResourceGenerator.plan(catalog, module, resourcePlatform, PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform))
+        val plan = ResourceGenerator.plan(catalog, module, resourcePlatform, PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform, kmpAndroidLibrary.get()))
         val backupDir = backupRoot.get().asFile.resolve(LocalDateTime.now().format(BACKUP_TIMESTAMP))
         val report = ModuleWriter(
             moduleDir = moduleDirectory,
