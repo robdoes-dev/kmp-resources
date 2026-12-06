@@ -1,63 +1,73 @@
-# <img src="assets/pluginIcon.svg" width="36" align="center" alt="Icon" /> KMP Resources
-[![Build](https://img.shields.io/github/actions/workflow/status/Robert-P-M/kmp_resources/build.yml?branch=main)](https://github.com/Robert-P-M/kmp_resources/actions)
-[![Version](https://img.shields.io/jetbrains/plugin/v/31018.svg)](https://plugins.jetbrains.com/plugin/31018)
+# <img src="assets/pluginIcon.svg" width="36" align="center" alt="KMP Resources icon" /> KMP Resources
+
+[![CI](https://img.shields.io/github/actions/workflow/status/robdoes-dev/kmp-resources/ci.yml?branch=main&label=CI)](https://github.com/robdoes-dev/kmp-resources/actions/workflows/ci.yml)
+[![JetBrains Marketplace](https://img.shields.io/jetbrains/plugin/v/31018.svg?label=Marketplace)](https://plugins.jetbrains.com/plugin/31018)
+[![Gradle Plugin Portal](https://img.shields.io/gradle-plugin-portal/v/dev.rob-does.kmp-resources?label=Plugin%20Portal)](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources)
 [![Downloads](https://img.shields.io/jetbrains/plugin/d/31018.svg)](https://plugins.jetbrains.com/plugin/31018)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-<br>
-[![IntelliJ Plugin](https://img.shields.io/badge/IntelliJ_IDEA-Plugin-000000.svg?logo=intellij-idea&logoColor=white)](https://plugins.jetbrains.com/plugin/31018)
-[![Android Studio](https://img.shields.io/badge/Android_Studio-Plugin-3DDC84.svg?logo=androidstudio&logoColor=white)](https://plugins.jetbrains.com/plugin/31018)
-[![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7F52FF.svg?logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-7F52FF.svg)](https://robdoes-dev.github.io/kmp-resources/)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-**KMP Resources** is an advanced Table Editor and Refactoring Tool tailored for Compose Multiplatform (and Android Native) projects in IntelliJ IDEA and Android Studio.
+**One string catalog for every module of your Kotlin Multiplatform or Android project.**
 
-## ✨ Features
+KMP Resources keeps all strings, plurals and string arrays of a multi-module project in a single YAML catalog,
+`kmp-resources.yml`. A Gradle settings plugin generates the normal `strings.xml` of every module from it, and the
+IntelliJ IDEA / Android Studio plugin is the editor – with a searchable table, live validation and a safe rename of
+all `Res.string.*` references.
 
-* **Visual Table Editor:** View, filter, and edit all your strings, plurals, and string-arrays in a clean, centralized UI. Edit keys and values across all languages simultaneously.
-* **Smart Locale Management:** Easily add, edit, or remove translation locales via a searchable popup. The plugin automatically generates and manages the required `values-***` directories with strict BCP 47 validation.
-* **Safe Key Renaming:** Rename a resource key in the editor and instantly refactor all Kotlin usages (`Res.string.*`) across your module, handling necessary imports automatically.
-* **Format Argument Linter:** Real-time IDE inspections to prevent missing or mismatched format arguments (like `%1$s` or `%d`) in your Compose Multiplatform code.
-* **Generate on the Fly:** Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly create the XML tag and trigger a Gradle resync without leaving the file.
-* **Quick Documentation:** Hover over any KMP resource in your code to see its actual value, type, and navigate directly to available translations.
+![The catalog table in Android Studio](docs/assets/screenshots/catalog-table.png)
 
----
+## Why
 
-## 📸 Screenshots
+- **One place for all texts** – every module and every locale in one table; shared texts are one entry used by many
+  modules instead of copies.
+- **Safe changes** – rename a key and all references and imports follow, in one undoable step; changing an entry's
+  modules regenerates exactly those modules.
+- **Checks across modules** – missing translations, mismatching format arguments, missing plural forms, name clashes
+  and duplicate texts, in the IDE and in `./gradlew kmpResourcesCheck` for CI.
+- **No lock-in** – the output is plain Compose Multiplatform / Android resource XML. Existing files are imported with a
+  verified import, backed up, and never overwritten silently.
 
-### The Resources Table Editor
+## Quick start
 
-Manage all your multiplatform strings, plurals, and arrays in one place.
-![Resources Table Editor](assets/table_editor.png)
+```kotlin
+// settings.gradle.kts
+plugins {
+    id("dev.rob-does.kmp-resources") version "<version>"
+}
+```
 
-### Smart Inspections & Quick Documentation
+Replace `<version>` with the [latest version](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
 
-Catch formatting errors in real-time before you compile, and hover over any key to view translations and switch locales seamlessly.
-![Linter and Locale Popup](assets/popup_locale_and_linter.png)
+```bash
+./gradlew kmpResourcesImport --default-locale=en-US          # dry run: report only
+./gradlew kmpResourcesImport --default-locale=en-US --apply  # create the catalog from your strings.xml files
+./gradlew kmpResourcesSync                                   # generate resources and Res accessors
+```
 
-### Diagnostics Toolwindow
+Then install **KMP Resources** from the JetBrains Marketplace and open the *KMP Resources* tool window.
 
-Keep your project clean with an overview of missing translations and unused keys across all modules.
-![Diagnostics Toolwindow](assets/tool_window.png)
+👉 **[Read the documentation](https://robdoes-dev.github.io/kmp-resources/)** – getting started, the catalog format,
+Gradle tasks, IDE features and the [migration guide from v1](docs/migration-from-v1.md).
 
----
+> **Version 2.0** replaces the XML table editor of 1.x with the catalog workflow – see the migration guide.
 
-## 💻 Installation
+## Repository layout
 
-### Option 1: Using the IDE built-in plugin system (Recommended)
+| Module | Content |
+|---|---|
+| [`core`](core) | Catalog model, YAML parser/writer, validator, generator and importer – shared by both plugins |
+| [`gradle-plugin`](gradle-plugin) | Settings plugin `dev.rob-does.kmp-resources` |
+| [`ide-plugin`](ide-plugin) | IntelliJ IDEA / Android Studio plugin |
+| [`docs`](docs) | Documentation (MkDocs, published to GitHub Pages) |
 
-1. Open your IDE (<kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>Marketplace</kbd>).
-2. Search for **KMP Resources**.
-3. Click <kbd>Install</kbd> and restart your IDE.
+Build everything with `./gradlew check buildPlugin`. Preview the docs with
+`pip install -r docs/requirements.txt && mkdocs serve`.
 
-### Option 2: Manual Installation
+## Contributing
 
-1. Download the [latest release](https://plugins.jetbrains.com/plugin/31018-kmp-resources/versions) from the JetBrains Marketplace.
-2. Navigate to <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>⚙️</kbd> > <kbd>Install plugin from disk...</kbd>.
-3. Select the downloaded `.zip` file and restart.
+Contributions are welcome – please read the [contributing guide](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md) first, and open an issue for bugs or ideas.
 
-## 🤝 Contributing
+## License
 
-Contributions are welcome! Please feel free to submit a Pull Request or open an issue if you encounter any bugs. Make sure to read our [Code of Conduct](CODE_OF_CONDUCT.md) first.
-
-## 📄 License
-
-This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENSE) file for details.
+Apache License 2.0 – see [LICENSE](LICENSE).

@@ -1,0 +1,134 @@
+package dev.robdoes.kmpresources.gradle.internal
+
+import dev.robdoes.kmpresources.core.generate.ResourceGenerator
+import dev.robdoes.kmpresources.core.model.Catalog
+import dev.robdoes.kmpresources.core.model.LocaleTag
+import dev.robdoes.kmpresources.core.model.ModulePath
+import dev.robdoes.kmpresources.core.validate.CatalogValidator
+import dev.robdoes.kmpresources.core.validate.ValidationContext
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
+import dev.robdoes.kmpresources.core.xml.ResourceXml
+import dev.robdoes.kmpresources.core.xml.ResourceXmlException
+import dev.robdoes.kmpresources.core.yaml.CatalogProblem
+import java.io.File
+
+/**
+ * Result of checking the catalog against the modules of a build.
+ *
+ * @property catalogProblems problems that concern the catalog as a whole (reported once).
+ * @property moduleProblems problems per module: catalog problems scoped to the module plus file problems.
+ */
+internal data class CheckResult(
+    val catalogProblems: List<CatalogProblem>,
+    val moduleProblems: Map<ModulePath, List<CatalogProblem>>,
+) {
+    val all: List<CatalogProblem> get() = catalogProblems + moduleProblems.values.flatten()
+    val hasErrors: Boolean get() = all.any { it.severity == CatalogProblem.Severity.ERROR }
+}
+
+/**
+ * Checks the catalog and the generated files of modules. Shared by `checkKmpResources` (one module) and
+ * `kmpResourcesCheck` (all modules, one report).
+ */
+internal class ModuleChecker(
+    private val catalog: Catalog,
+    private val catalogFiles: CatalogFiles,
+    private val ignore: IgnoreSupport? = null,
+) {
+
+    private val validation: List<CatalogProblem> =
+        CatalogValidator(catalogFiles.fileNames).validate(catalog, ValidationContext(layout = catalogFiles.layout))
+
+    /** Problems not tied to a module (e.g. the split recommendation). */
+    val catalogProblems: List<CatalogProblem> get() = validation.filter { it.modules.isEmpty() }
+
+    /**
+     * Problems of [module]: validation problems scoped to it and, if [platform] is known, generated files that were
+     * edited by hand or are out of date. Each problem is reported once even if it concerns several modules.
+     */
+    fun moduleProblems(module: ModulePath, moduleDir: File, platform: ResourcePlatform?): List<CatalogProblem> {
+        val scoped = validation.filter { module in it.modules }
+        if (platform == null) return scoped
+        val ignoredConflicts = ignore?.let {
+            dev.robdoes.kmpresources.core.ignore.IgnoredResources.conflicts(catalog, it.ignoredResources(module, moduleDir, platform), catalogFiles.baseFile.name)
+        }.orEmpty()
+        return scoped + ignoredConflicts + fileProblems(module, moduleDir, platform)
+    }
+
+    /** Checks all [modules] (path → directory) that the catalog references. */
+    fun checkAll(modules: Map<ModulePath, File>, platformOf: (ModulePath, File) -> ResourcePlatform?): CheckResult {
+        val reported = mutableSetOf<CatalogProblem>()
+        val perModule = linkedMapOf<ModulePath, List<CatalogProblem>>()
+        catalog.modules.forEach { module ->
+            val dir = modules[module] ?: return@forEach
+            // A problem shared by several modules (e.g. a clash) is listed under the first module only.
+            val problems = moduleProblems(module, dir, platformOf(module, dir)).filter { reported.add(it) }
+            if (problems.isNotEmpty()) perModule[module] = problems
+        }
+        val unknown = catalog.modules.filter { it !in modules }
+        val unknownProblems = unknown.map {
+            CatalogProblem(catalogFiles.baseFile.name, null, "Module '$it' is referenced by the catalog but is not part of this build", modules = listOf(it))
+        }
+        return CheckResult(catalogProblems + unknownProblems, perModule)
+    }
+
+    private fun fileProblems(module: ModulePath, moduleDir: File, platform: ResourcePlatform): List<CatalogProblem> {
+        val plan = ResourceGenerator.plan(catalog, module, platform, PlatformDetection.sourceSetFromDisk(moduleDir, platform))
+        // Locales the platform cannot express as a folder qualifier (e.g. zh-Hant-TW, es-419 on Compose) get no file.
+        val unsupported = plan.unsupportedLocales.map { locale ->
+            CatalogProblem(
+                catalogFiles.baseFile.name, null, unsupportedLocaleMessage(locale, platform),
+                CatalogProblem.Severity.WARNING, code = CatalogValidator.Codes.UNSUPPORTED_LOCALE, modules = listOf(module),
+            )
+        }
+        return unsupported + plan.files.mapNotNull { planned ->
+            val dir = File(moduleDir, planned.relativeDir)
+            val generated = dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty()
+                .filter { ignore?.isIgnored(it) != true }
+                .firstOrNull { ResourceXml.readMarker(it.readText()) != null }
+            val path = "$module/${planned.relativeDir}"
+            if (generated == null) {
+                return@mapNotNull CatalogProblem(catalogFiles.baseFile.name, null, "$path has not been generated yet; run 'kmpResourcesSync'", modules = listOf(module))
+            }
+            val content = try {
+                ResourceXml.read(generated.readText(), platform)
+            } catch (e: ResourceXmlException) {
+                return@mapNotNull CatalogProblem(generated.name, null, "$path/${generated.name} cannot be parsed: ${e.message}", modules = listOf(module))
+            }
+            when {
+                content.isModifiedSinceGeneration -> CatalogProblem(
+                    generated.name, null, "$path/${generated.name} was edited by hand; move the change into the catalog", modules = listOf(module),
+                )
+                content.semanticHash != planned.hash -> CatalogProblem(
+                    generated.name, null, "$path/${generated.name} is out of date; run 'kmpResourcesSync'", modules = listOf(module),
+                )
+                else -> null
+            }
+        }
+    }
+}
+
+/** Why [locale] gets no resource file on [platform], and what that means for the app. */
+internal fun unsupportedLocaleMessage(locale: LocaleTag, platform: ResourcePlatform): String =
+    "Locale '$locale' cannot be expressed as a ${platform.displayName()} resource qualifier " +
+        "(only language and 2-letter region are supported); no file is generated and the app shows the default text instead"
+
+private fun ResourcePlatform.displayName(): String = when (this) {
+    ResourcePlatform.COMPOSE -> "Compose Multiplatform"
+    ResourcePlatform.ANDROID -> "Android"
+}
+
+/** Renders a [CheckResult] as a readable report. */
+internal fun CheckResult.render(): String = buildString {
+    if (catalogProblems.isNotEmpty()) {
+        appendLine("Catalog:")
+        appendLine(catalogProblems.format("  "))
+    }
+    moduleProblems.forEach { (module, problems) ->
+        appendLine("$module:")
+        appendLine(problems.format("  "))
+    }
+    val errors = all.count { it.severity == CatalogProblem.Severity.ERROR }
+    val warnings = all.count { it.severity == CatalogProblem.Severity.WARNING }
+    append("KMP Resources: $errors error(s), $warnings warning(s)")
+}

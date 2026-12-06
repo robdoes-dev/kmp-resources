@@ -1,0 +1,197 @@
+# KMP Resources catalog – single source of truth for string resources. Edit via the KMP Resources IDE plugin.
+schemaVersion: 1
+defaultLocale: en-US
+locales:
+  - en-US
+  - de
+  - fr
+settings:
+  layout: auto
+  splitThreshold:
+    maxEntries: 500
+    maxLocales: 4
+  defaultFileName: "strings.xml"
+strings:
+  ":androidApp/generic_button_save":
+    type: string
+    modules:
+      - ":androidApp"
+    values:
+      en-US: "Save"
+      de: "Speichern"
+  ":androidApp/welcome_message":
+    type: string
+    modules:
+      - ":androidApp"
+    values:
+      en-US: "Welcome back, %1$s!"
+      de: "Willkommen zurück, %1$s!"
+  ":composeApp/app_tab_settings":
+    type: string
+    duplicates:
+      - ":feature:settings/title"
+    modules:
+      - ":composeApp"
+    values:
+      en-US: "Settings"
+      de: "Einstellungen"
+  ":composeApp/app_tab_timer":
+    type: string
+    modules:
+      - ":composeApp"
+    values:
+      en-US: "Timer"
+      de: "Timer"
+  ":core:designsystem/generic_button_cancel":
+    type: string
+    modules:
+      - ":core:designsystem"
+    values:
+      en-US: "Cancel"
+      de: "Abbrechen"
+      fr: "Annuler"
+  ":core:designsystem/generic_button_delete":
+    type: string
+    modules:
+      - ":core:designsystem"
+    values:
+      en-US: "Delete"
+      de: "Löschen"
+  ":core:designsystem/generic_button_save":
+    type: string
+    modules:
+      - ":core:designsystem"
+    values:
+      en-US: "Save"
+      de: "Speichern"
+      fr: "Enregistrer"
+  ":core:designsystem/generic_error_retry":
+    type: string
+    modules:
+      - ":core:designsystem"
+    values:
+      en-US: "Something went wrong. Please try again."
+      de: "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+  ":feature:settings/settings_about_version":
+    type: string
+    modules:
+      - ":feature:settings"
+    values:
+      en-US: "Version %1$s"
+      de: "Version %1$s"
+  ":feature:settings/settings_language":
+    type: string
+    modules:
+      - ":feature:settings"
+    values:
+      en-US: "Language"
+      de: "Sprache"
+  ":feature:settings/settings_notifications":
+    type: string
+    modules:
+      - ":feature:settings"
+    values:
+      en-US: "Notifications"
+      de: "Benachrichtigungen"
+  ":feature:settings/settings_onboarding_next":
+    type: string
+    duplicates:
+      - ":feature:timer/timer_resume"
+    modules:
+      - ":feature:settings"
+    values:
+      en-US: "Continue"
+      de: "Fortsetzen"
+  ":feature:settings/settings_timezone":
+    type: string
+    modules:
+      - ":feature:settings"
+    values:
+      en-US: "Time zone"
+      de: "Zeitzone"
+  ":feature:settings/title":
+    type: string
+    duplicates:
+      - ":composeApp/app_tab_settings"
+    modules:
+      - ":feature:settings"
+    values:
+      en-US: "Settings"
+      de: "Einstellungen"
+  ":feature:timer/timer_finished":
+    type: string
+    modules:
+      - ":feature:timer"
+    values:
+      en-US: "Well done! You focused for %1$d minutes."
+      de: "Gut gemacht! Du warst %1$d Minuten fokussiert."
+  ":feature:timer/timer_legacy_hint":
+    type: string
+    modules:
+      - ":feature:timer"
+    values:
+      en-US: "Tap and hold to reset"
+  ":feature:timer/timer_minutes_left":
+    type: plural
+    modules:
+      - ":feature:timer"
+    values:
+      en-US:
+        one: "%1$d minute left"
+        other: "%1$d minutes left"
+      de:
+        one: "Noch %1$d Minute"
+        other: "Noch %1$d Minuten"
+  ":feature:timer/timer_pause":
+    type: string
+    modules:
+      - ":feature:timer"
+    values:
+      en-US: "Pause"
+      de: "Pausieren"
+      fr: "Pause"
+  ":feature:timer/timer_presets":
+    type: array
+    modules:
+      - ":feature:timer"
+    values:
+      en-US:
+        - "Pomodoro (25 min)"
+        - "Deep work (50 min)"
+        - "Short break (5 min)"
+      de:
+        - "Pomodoro (25 Min.)"
+        - "Tiefe Arbeit (50 Min.)"
+        - "Kurze Pause (5 Min.)"
+  ":feature:timer/timer_resume":
+    type: string
+    duplicates:
+      - ":feature:settings/settings_onboarding_next"
+    modules:
+      - ":feature:timer"
+    values:
+      en-US: "Continue"
+      de: "Fortsetzen"
+  ":feature:timer/timer_start":
+    type: string
+    modules:
+      - ":feature:timer"
+    values:
+      en-US: "Start"
+      de: "Starten"
+      fr: "Démarrer"
+  ":feature:timer/title":
+    type: string
+    modules:
+      - ":feature:timer"
+    values:
+      en-US: "Focus session"
+      de: "Fokus-Sitzung"
+  app_name:
+    type: string
+    translatable: false
+    modules:
+      - ":androidApp"
+      - ":composeApp"
+    values:
+      en-US: "Focus Timer"

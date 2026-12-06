@@ -1,0 +1,90 @@
+site_name: KMP Resources
+site_description: One central string catalog for Kotlin Multiplatform and Android projects with many modules.
+site_url: https://robdoes-dev.github.io/kmp-resources/
+repo_url: https://github.com/robdoes-dev/kmp-resources
+repo_name: robdoes-dev/kmp-resources
+edit_uri: edit/staging/docs/
+copyright: Copyright &copy; rob-does.dev – Apache License 2.0
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  icon:
+    repo: fontawesome/brands/github
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep purple
+      accent: green
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep purple
+      accent: green
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+# Screenshots are added later; until then missing images are only reported, not fatal.
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - getting-started.md
+      - Migrating from v1: migration-from-v1.md
+  - Catalog:
+      - YAML format: catalog/format.md
+      - File layout: catalog/layout.md
+      - Validation: catalog/validation.md
+      - Ignoring files: ignore-files.md
+  - Gradle plugin:
+      - Tasks and options: gradle/tasks.md
+      - Generation: gradle/generation.md
+      - Importing existing XML: gradle/import.md
+  - IDE plugin:
+      - ide/overview.md
+      - Catalog table: ide/catalog-table.md
+      - Editing and renaming: ide/editing-and-rename.md
+      - Code insight: ide/code-insight.md
+      - Settings: ide/settings.md
+  - Reference:
+      - Compatibility: compatibility.md
+      - Comparison: comparison.md
+      - FAQ: faq.md
+      - Roadmap: roadmap.md

@@ -1,0 +1,209 @@
+{
+  "_comment": "Shot specs for render.py. Raw files come from tools/screenshots/run.sh (screenshots/raw/, gitignored): whole IDE window or dialog, so no crop is needed. Optional crop/highlights/callouts are raw-pixel coordinates. 'docs' = file name (without .png) under docs/assets/screenshots/ that receives the readme rendering.",
+  "shots": [
+    {
+      "id": "01-catalog-table",
+      "raw": "01-catalog-table.png",
+      "title": "One catalog for every module",
+      "subtitle": "All strings, plurals and arrays of all modules - with every translation",
+      "docs": "catalog-table"
+    },
+    {
+      "id": "02-filter-problems",
+      "raw": "02-filter-problems.png",
+      "title": "Problems at a glance",
+      "subtitle": "Missing translations, clashes and errors, filtered in one click",
+      "docs": "tool-window-overview"
+    },
+    {
+      "id": "03-name-clashes",
+      "raw": "03-name-clashes.png",
+      "title": "Name clashes across modules",
+      "subtitle": "Same name, different texts - grouped and explained",
+      "docs": "catalog-clashes"
+    },
+    {
+      "id": "04-duplicates",
+      "raw": "04-duplicates.png",
+      "title": "Duplicate texts",
+      "subtitle": "Different keys with the same text are candidates for merging"
+    },
+    {
+      "id": "05-unused-keys",
+      "raw": "05-unused-keys.png",
+      "title": "Unused keys",
+      "subtitle": "Entries no Res.* reference uses anymore"
+    },
+    {
+      "id": "06-ignored-files",
+      "raw": "06-ignored-files.png",
+      "title": "Files managed by other tools",
+      "subtitle": ".kmpresourcesignore keeps them read-only and untouched"
+    },
+    {
+      "id": "07-edit-dialog",
+      "raw": "07-edit-dialog.png",
+      "title": "Edit every locale in one dialog",
+      "subtitle": "Plurals, arrays, modules and translator context - validated live",
+      "docs": "edit-dialog"
+    },
+    {
+      "id": "08-dialog-validation",
+      "raw": "08-dialog-validation.png",
+      "title": "Validated while you type",
+      "subtitle": "The same rules as the Gradle build",
+      "docs": "edit-dialog-validation"
+    },
+    {
+      "id": "09-module-chooser",
+      "raw": "09-module-chooser.png",
+      "title": "Choose the modules",
+      "subtitle": "One entry, generated into every module that needs it",
+      "docs": "module-chooser"
+    },
+    {
+      "id": "10-rename",
+      "raw": "10-rename.png",
+      "title": "Rename safely",
+      "subtitle": "Every Res.* reference and import is updated - in one undoable step",
+      "docs": "rename-notification"
+    },
+    {
+      "id": "11-undo",
+      "raw": "11-undo.png",
+      "title": "Undo that really undoes",
+      "subtitle": "Catalog, code and generated XML are restored together"
+    },
+    {
+      "id": "12-hover",
+      "raw": "12-hover.png",
+      "title": "All translations on hover",
+      "subtitle": "Quick documentation straight from the catalog",
+      "docs": "quick-documentation"
+    },
+    {
+      "id": "13-goto-catalog",
+      "raw": "13-goto-catalog.png",
+      "title": "Cmd+B opens the catalog",
+      "subtitle": "Jump from code to the entry, not to generated XML",
+      "docs": "goto-declaration"
+    },
+    {
+      "id": "14-create-intention",
+      "raw": "14-create-intention.png",
+      "title": "Create missing strings with Alt+Enter",
+      "subtitle": "Name, type and module are prefilled",
+      "docs": "create-intention"
+    },
+    {
+      "id": "15-create-dialog",
+      "raw": "15-create-dialog.png",
+      "title": "From code to catalog in seconds",
+      "subtitle": "The new entry dialog, prefilled from the reference"
+    },
+    {
+      "id": "16-generated-xml",
+      "raw": "16-generated-xml.png",
+      "title": "Plain XML, generated",
+      "subtitle": "Compose Multiplatform and Android resources stay standard - no lock-in"
+    },
+    {
+      "id": "17-catalog-yaml",
+      "raw": "17-catalog-yaml.png",
+      "title": "A readable YAML catalog",
+      "subtitle": "Reviewable in pull requests, the single source of truth"
+    },
+    {
+      "id": "18-gradle-check",
+      "raw": "18-gradle-check.png",
+      "title": "Checked in CI",
+      "subtitle": "./gradlew kmpResourcesCheck reports every module in one run"
+    },
+    {
+      "id": "19-import",
+      "raw": "19-import.png",
+      "title": "Import existing projects",
+      "subtitle": "Your strings.xml files become the catalog - verified before anything changes",
+      "docs": "empty-state-import"
+    },
+    {
+      "id": "28-import-plugin",
+      "raw": "28-import-plugin.png",
+      "title": "The Gradle plugin, added for you",
+      "subtitle": "The import offers to add it to settings.gradle.kts and syncs Gradle",
+      "docs": "import-plugin",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
+      "id": "29-import-locale",
+      "raw": "29-import-locale.png",
+      "title": "Pick the language of values/",
+      "subtitle": "Every locale, filtered while you type - translations found are shown",
+      "docs": "import-locale",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
+      "id": "30-import-preview",
+      "raw": "30-import-preview.png",
+      "title": "See the import before it happens",
+      "subtitle": "A dry run shows entries, files, clashes and duplicates first",
+      "docs": "import-preview",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
+      "id": "20-settings",
+      "raw": "20-settings.png",
+      "title": "Team settings",
+      "subtitle": "Layout, ignored files and IDE behaviour",
+      "docs": "settings"
+    },
+    {
+      "id": "21-toolbar-menu",
+      "raw": "21-toolbar-menu.png",
+      "title": "Always one click away",
+      "subtitle": "Open the catalog or sync all modules from the main toolbar",
+      "docs": "toolbar-menu"
+    },
+    {
+      "id": "22-delete-confirm",
+      "raw": "22-delete-confirm.png",
+      "title": "Delete with confidence",
+      "subtitle": "Every entry and module affected is listed first",
+      "docs": "delete-confirm",
+      "targets": [
+        "readme"
+      ]
+    },
+    {
+      "id": "23-format-inspection",
+      "raw": "23-format-inspection.png",
+      "title": "Format arguments checked",
+      "subtitle": "Mismatched %1$s / %1$d arguments are flagged in the code",
+      "docs": "format-inspection"
+    },
+    {
+      "id": "24-merge-dialog",
+      "raw": "24-merge-dialog.png",
+      "title": "Merge duplicates in one step",
+      "subtitle": "Pick the name and the values - every code reference follows"
+    },
+    {
+      "id": "25-locales",
+      "raw": "25-locales.png",
+      "title": "Manage locales",
+      "subtitle": "Add a language, or remove one with a clear warning"
+    },
+    {
+      "id": "27-ignore-context-menu",
+      "raw": "27-ignore-context-menu.png",
+      "title": "Ignore files from other tools",
+      "subtitle": "Right-click a resource XML - or pick files in the settings"
+    }
+  ]
+}
