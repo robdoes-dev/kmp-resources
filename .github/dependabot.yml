@@ -8,6 +8,14 @@ updates:
     groups:
       gradle-minor:
         update-types: ["minor", "patch"]
+    ignore:
+      # core compiles with Kotlin API 1.9 so the Gradle plugin runs on Gradle 8.8+ (embedded Kotlin 1.9).
+      # Newer Kotlin releases drop API 1.9 (2.5 does); moving on means raising the minimum Gradle version – a separate
+      # decision. Patch updates of 2.2 still come.
+      - dependency-name: "org.jetbrains.kotlin:*"
+        versions: [">= 2.3"]
+      - dependency-name: "org.jetbrains.kotlin.*"
+        versions: [">= 2.3"]
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "staging"
