@@ -51,6 +51,7 @@
                 key="settings.display.name"
                 bundle="messages.KmpResourcesBundle"/>
         <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
+        <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceDeclarationIndex"/>
         <!-- first: Android Studio's own Compose resources handler would otherwise win and offer the generated XML -->
         <gotoDeclarationHandler order="first" implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
         <!-- first: the Compose plugin folds the same Res.string.* ranges to the default text; ours respects the preview locale. -->

@@ -139,11 +139,38 @@ internal class KmpResourceResolverTest : BasePlatformTestCase() {
         // Act 3: Search for the OLD key again
         val tags2 = KmpResourceResolver.findXmlTags(project, resolved)
 
-        // Assert: Because the MODIFICATION_COUNT changed due to the rename,
-        // the cache was invalidated and should no longer find the old name!
+        // Assert: the declaration index follows the rename
         assertTrue(
             actual = tags2.isEmpty(),
-            message = "Cache was not invalidated after PSI modification!"
+            message = "The old name is still found after the rename"
         )
+        assertEquals(1, KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("cache_test_renamed", ResourceType.String)).size)
+    }
+
+    fun testAndroidReferencesFindTheSameDeclarations() {
+        myFixture.addFileToProject("app/src/main/res/values/strings.xml", """<resources><string name="app_title">App</string></resources>""")
+        myFixture.addFileToProject("app/src/main/res/values-de/strings.xml", """<resources><string name="app_title">Anwendung</string></resources>""")
+        commitAll()
+
+        val android = KmpResourceResolver.parseAccessor("R.string.app_title")!!
+        val compose = KmpResourceResolver.parseAccessor("Res.string.app_title")!!
+
+        assertEquals(listOf("App", "Anwendung").sorted(), KmpResourceResolver.findXmlTags(project, android).map { it.value.text }.sorted())
+        assertEquals(2, KmpResourceResolver.findXmlTags(project, compose).size)
+    }
+
+    fun testOnlyValuesFilesOfResourceDirectoriesAreSearched() {
+        val tag = """<resources><string name="scoped">X</string><plurals name="scoped"><item quantity="other">Y</item></plurals></resources>"""
+        myFixture.addFileToProject("lib/src/commonMain/composeResources/values-fr/strings.xml", tag)
+        myFixture.addFileToProject("lib/src/main/res/layout/strings.xml", tag) // not a values directory
+        myFixture.addFileToProject("lib/values/strings.xml", tag) // not below res or composeResources
+        myFixture.addFileToProject("lib/build/generated/res/values/strings.xml", tag) // build output
+        commitAll()
+
+        val strings = KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("scoped", ResourceType.String))
+        assertEquals(1, strings.size, "only the values file below composeResources: ${strings.map { it.containingFile.virtualFile.path }}")
+        assertTrue(strings.single().containingFile.virtualFile.path.endsWith("composeResources/values-fr/strings.xml"))
+        assertEquals(expected = "string", actual = strings.single().name, message = "only tags of the requested type")
+        assertEquals(1, KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("scoped", ResourceType.Plural)).size)
     }
 }
