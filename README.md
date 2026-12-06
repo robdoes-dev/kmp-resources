@@ -49,8 +49,7 @@ Then install **KMP Resources** from the JetBrains Marketplace and open the *KMP 
 👉 **[Read the documentation](https://robdoes-dev.github.io/kmp-resources/)** – getting started, the catalog format,
 Gradle tasks, IDE features and the [migration guide from v1](docs/migration-from-v1.md).
 
-> **Status:** 2.0 is in alpha. Version 1.x (the XML table editor) is replaced by the catalog workflow – see the
-> migration guide.
+> **Version 2.0** replaces the XML table editor of 1.x with the catalog workflow – see the migration guide.
 
 ## Repository layout
 
