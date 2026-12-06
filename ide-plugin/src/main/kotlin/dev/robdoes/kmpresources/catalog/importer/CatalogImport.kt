@@ -3,16 +3,24 @@ package dev.robdoes.kmpresources.catalog.importer
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
+import com.intellij.platform.ide.progress.withBackgroundProgress
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
+import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
 import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.nio.file.Path
 import java.util.Properties
 
@@ -73,9 +81,14 @@ internal class CatalogImport(private val project: Project, private val onApplied
     /** Scans for translated `values-*` folders in the background, then asks for the default locale. */
     private fun askLocale() {
         val root = project.basePath?.let { Path.of(it) } ?: return
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val translations = ImportLocales.translationsIn(root)
-            onEdt {
+        // In the catalog service's scope: cancelled when the project closes, and visible (and cancellable) as progress.
+        val service = KmpCatalogService.getInstance(project)
+        service.launch(service) {
+            val translations = withBackgroundProgress(project, message("catalog.import.scanning")) {
+                val job = coroutineContext.job
+                ImportLocales.translationsIn(root) { !job.isActive }.also { ensureActive() }
+            }
+            withContext(Dispatchers.EDT) {
                 val dialog = ImportLocaleDialog(project, translations)
                 if (dialog.showAndGet()) dryRun(dialog.locale)
             }

@@ -33,6 +33,14 @@ internal class ImportLocalesTest {
     }
 
     @Test
+    fun `a cancelled scan stops without visiting further folders`() {
+        dir("app/src/main/res/values-de")
+        var checks = 0
+        assertEquals(emptySet(), ImportLocales.translationsIn(temp.root.toPath()) { checks++; true })
+        assertEquals(1, checks, "stops at the first directory")
+    }
+
+    @Test
     fun `found translations are neither suggested nor accepted as default`() {
         val de = LocaleTag.parse("de")
         val suggestions = ImportLocales.suggestions(setOf(de))
