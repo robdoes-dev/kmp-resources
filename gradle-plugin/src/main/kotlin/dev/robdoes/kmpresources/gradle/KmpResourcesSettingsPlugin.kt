@@ -64,8 +64,10 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         // Plugins may be applied in any order; remember what was applied and decide lazily (after configuration).
         val hasCompose = AtomicBoolean(false)
         val hasAndroid = AtomicBoolean(false)
+        val hasKmpAndroidLibrary = AtomicBoolean(false)
         project.pluginManager.withPlugin(PlatformDetection.COMPOSE_PLUGIN) { hasCompose.set(true) }
         PlatformDetection.ANDROID_PLUGINS.forEach { id -> project.pluginManager.withPlugin(id) { hasAndroid.set(true) } }
+        project.pluginManager.withPlugin(PlatformDetection.KMP_ANDROID_LIBRARY_PLUGIN) { hasKmpAndroidLibrary.set(true) }
         val platform = project.provider {
             when {
                 hasCompose.get() -> ResourcePlatform.COMPOSE
@@ -81,6 +83,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.modulePath.set(project.path)
             task.moduleDir.set(project.layout.projectDirectory)
             task.platform.set(platform)
+            task.kmpAndroidLibrary.set(project.provider { hasKmpAndroidLibrary.get() })
             task.overwriteModified.set(project.providers.gradleProperty("kmpResources.overwriteModified").map(String::toBoolean).orElse(false))
             task.backupRoot.set(project.layout.buildDirectory.dir("kmpResources/backup"))
             task.rootDir.set(rootDir)

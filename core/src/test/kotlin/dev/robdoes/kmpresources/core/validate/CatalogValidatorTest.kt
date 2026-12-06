@@ -184,5 +184,25 @@ class FormatArgsTest {
         assertEquals(0, FormatArgs.requiredArgumentCount("50 % der Zeit"))
         assertEquals(0, FormatArgs.requiredArgumentCount("100%ig sicher"))
         assertEquals(1, FormatArgs.requiredArgumentCount("%1\$d %% erledigt"))
+        assertEquals(0, FormatArgs.requiredArgumentCount("Progress: 50%%s"))
+        assertEquals(1, FormatArgs.requiredArgumentCount("Progress %%s is %d"))
+    }
+
+    @Test
+    fun `android counts every java formatter specifier`() {
+        assertEquals(1, FormatArgs.requiredArgumentCount("Total: %1\$.2f €", ResourcePlatform.ANDROID))
+        assertEquals(3, FormatArgs.requiredArgumentCount("%3\$s %1\$d %2\$s", ResourcePlatform.ANDROID))
+        assertEquals(emptyList(), FormatArgs.unsupportedSpecifiers("%.2f %s %%", ResourcePlatform.ANDROID))
+    }
+
+    @Test
+    fun `compose counts only positional s and d`() {
+        assertEquals(2, FormatArgs.requiredArgumentCount("Hi %1\$s, you have %2\$d tasks", ResourcePlatform.COMPOSE))
+        assertEquals(0, FormatArgs.requiredArgumentCount("Hello %s, %d, %.2f, %1\$.2f, 100%%", ResourcePlatform.COMPOSE))
+        assertEquals(
+            listOf("%s", "%d", "%.2f", "%1\$.2f", "%%"),
+            FormatArgs.unsupportedSpecifiers("Hello %s, %d, %.2f, %1\$.2f, 100%% and %1\$s", ResourcePlatform.COMPOSE),
+        )
+        assertEquals(emptyList(), FormatArgs.unsupportedSpecifiers("50 % done", ResourcePlatform.COMPOSE))
     }
 }

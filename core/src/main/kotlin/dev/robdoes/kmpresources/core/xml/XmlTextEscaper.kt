@@ -77,6 +77,8 @@ public sealed interface XmlTextEscaper {
 
         override fun unescape(raw: String): String {
             // AAPT2 semantics: unquoted whitespace runs collapse to one space and are trimmed; "…" keeps it verbatim.
+            // Only ASCII whitespace collapses (AAPT2 uses C isspace on UTF-8 bytes); U+00A0 and other Unicode
+            // spaces are kept as they are.
             val out = StringBuilder(raw.length)
             var quoted = false
             var pendingSpace = false
@@ -103,7 +105,7 @@ public sealed interface XmlTextEscaper {
                         continue
                     }
                     c == '"' -> quoted = !quoted
-                    !quoted && c.isWhitespace() -> pendingSpace = true
+                    !quoted && c.isAaptWhitespace() -> pendingSpace = true
                     else -> { flushSpace(); out.append(c) }
                 }
                 i++
@@ -116,6 +118,10 @@ public sealed interface XmlTextEscaper {
                 this[index - 1] == '\n' || this[index + 1] == '\n'
     }
 }
+
+/** The whitespace AAPT2 collapses and trims: the ASCII characters C `isspace` accepts, nothing beyond U+007F. */
+private fun Char.isAaptWhitespace(): Boolean =
+    this == ' ' || this == '\t' || this == '\n' || this == '\r' || this == '\u000B' || this == '\u000C'
 
 private fun Char.isControlOrSeparator(): Boolean =
     code < 0x20 || code == 0x7F || this == '\u0085' || this == ' ' || this == ' '

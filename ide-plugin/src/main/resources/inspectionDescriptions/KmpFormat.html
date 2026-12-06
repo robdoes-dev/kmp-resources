@@ -1,16 +1,18 @@
 <html lang="en">
 <body>
-Reports missing or mismatched format arguments in Compose Multiplatform resource calls.
+Reports missing or mismatched format arguments in string resource calls.
 <p>
-    When using <code>stringResource()</code> or <code>pluralStringResource()</code>, this inspection checks the
-    underlying XML definition for format specifiers (like <code>%s</code> or <code>%1$d</code>).
-    If the number of arguments provided in the Kotlin code does not match the required arguments in the XML, an error is
-    highlighted.
+    For <code>stringResource()</code>, <code>pluralStringResource()</code> and <code>getString()</code> with
+    <code>Res.string.*</code> (Compose Multiplatform) or <code>R.string.*</code> (Android), this inspection reads the
+    format specifiers of the resource and compares their count with the arguments passed in the Kotlin code.
 </p>
-<p>
-    <i>Note: Unlike standard Android/Java, Compose Multiplatform strictly supports only the <code>s</code> and
-        <code>d</code> suffixes for formatting.</i>
-</p>
+<ul>
+    <li><b>Compose Multiplatform</b> replaces only <code>%1$s</code> and <code>%1$d</code> style placeholders; other
+        specifiers stay as literal text. The catalog validator warns about them.</li>
+    <li><b>Android</b> counts every <code>java.util.Formatter</code> specifier, for example <code>%1$.2f</code>.</li>
+    <li><code>%%</code> and <code>%n</code> need no argument. Calls with spread arguments (<code>*args</code>) are not
+        checked because the count is unknown.</li>
+</ul>
 <p><b>Example:</b></p>
 <p>XML: <code>&lt;string name="welcome"&gt;Hello %1$s, you have %2$d messages&lt;/string&gt;</code></p>
 <p>

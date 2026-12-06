@@ -83,7 +83,11 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *… contains markup (e.g. `<b>`, `<xliff:g>`), which the catalog cannot represent yet* | Remove the markup or exclude the file for now. |
 | *… mixes string resources with N other resource(s) (colors, dimens, …); move those into a separate file first* | Move colors, dimensions etc. into their own file in the same directory. |
 | *… is a string here but a plural elsewhere in :module* | Use one type per name within a module. |
-| *… is defined twice for 'de-DE' in :module with different values* | Remove one of the definitions. |
+| *… is defined twice for 'de-DE' in :module with different values* (or *different attributes*, e.g. `product` variants) | Remove one of the definitions. |
+| *:module: '…' has different attributes per locale (values: formatted="false"; values-de: no attributes) …* | `formatted` and other attributes such as `tools:ignore` are kept once per entry ([XML attributes](../catalog/format.md#xml-attributes)); make them the same in every `values*` folder. |
+| *… uses the attribute 'my:x', but the prefix 'my' is not declared on <resources>* | Declare the namespace on `<resources>`. |
+| *… declares the namespace 'xmlns:my' on the element …* | Move the declaration to `<resources>`. |
+| *The namespace prefix 'my' is bound to different URIs …* | Use one prefix per namespace URI across the imported files (`tools` only for `http://schemas.android.com/tools`). |
 | *:module has string resources in both composeResources and res directories; this is not supported yet* | Keep a module's strings in one resource system. |
 | *… would change after regeneration; missing: … changed: …* | Usually a consequence of one of the above; otherwise please report it. |
 | XML parse errors | Fix the broken file. |

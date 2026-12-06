@@ -64,7 +64,8 @@ kmpResources {
 
 The plugin detects per module whether it uses **Compose Multiplatform resources** (plugin `org.jetbrains.compose`,
 files in `src/<sourceSet>/composeResources/values*`) or **Android resources** (`com.android.application`,
-`com.android.library`, `com.android.dynamic-feature`, files in `src/<sourceSet>/res/values*`). If both are applied,
+`com.android.library`, `com.android.dynamic-feature`, `com.android.kotlin.multiplatform.library`, files in
+`src/<sourceSet>/res/values*`). If both are applied,
 Compose wins. Modules that the catalog does not mention are not touched.
 
 ## 2. Create the catalog
@@ -98,13 +99,13 @@ Compose wins. Modules that the catalog does not mention are not touched.
     ```yaml title="kmp-resources.yml"
     schemaVersion: 1
     defaultLocale: en-US
-    locales: [en-US, de-DE]
+    locales: [en-US, de]
     strings:
       generic_save:
         modules: [":feature:auth", ":feature:settings"]
         values:
           en-US: "Save"
-          de-DE: "Speichern"
+          de: "Speichern"
     ```
 
     From now on, add and change entries in the IDE. The plugin rewrites the file in its canonical form on the first
@@ -158,4 +159,6 @@ Continue with the [IDE overview](ide/overview.md).
 
 prints one report for the catalog and all modules and fails on errors – for example a generated file that was edited
 by hand or is out of date, or a translation with different format arguments. Each module's `check` task also depends
-on its own `checkKmpResources`. See [Tasks and options](gradle/tasks.md).
+on its own `checkKmpResources`. Run it as its own step before `./gradlew build`: the build regenerates out-of-date
+files first, so only a check that runs before it sees the committed state. See
+[Tasks and options](gradle/tasks.md#in-ci).

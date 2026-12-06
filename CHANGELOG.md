@@ -2,6 +2,49 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Warning `compose-unsupported-placeholder`:** an entry generated into a Compose Multiplatform module that uses
+  `%s`, `%d`, `%.2f`, `%1$.2f` or `%%` is reported; Compose replaces only `%1$s` and `%1$d` and shows the rest
+  literally. Android modules are not affected.
+- **Warning `region-without-base-language`:** a region locale such as `de-DE` without plain `de` is reported when a
+  Compose module exists; Compose falls back from `de-AT` to `de` and then to the default texts, never to `de-DE`.
+- **Catalog fields `formatted`, `xmlAttributes` and `xmlNamespaces`.** `formatted: false` writes
+  `formatted="false"`, which AAPT2 needs for texts such as `%s von %s`. `xmlAttributes` keeps further attributes like
+  `tools:ignore` or `product` on the generated element; `xmlNamespaces` declares prefixes other than `tools`. All of
+  them count for the semantic hash, so adding one to a generated file by hand is reported as a modification. See
+  [XML attributes](docs/catalog/format.md#xml-attributes).
+
+### Changed
+
+- **An unreadable catalog fails the build.** Invalid YAML, unknown fields or rejected locales now make
+  `kmpResourcesSync`, `generateKmpResources` and builds with `generateOnBuild` (for example `assemble`) fail with the
+  problems and their file and line. Before, generation only logged a warning and the build continued with the old
+  resources. Module errors such as a name clash or a hand-edited generated file still skip only that module with a
+  warning.
+- **Docs:** CI recipe – run `./gradlew kmpResourcesCheck` as its own step before `./gradlew build`. Examples use
+  plain `de` instead of `de-DE`, with a note on the Compose locale fallback. New section on merge conflicts and
+  `.gitattributes` (`linguist-generated`) for generated files.
+- **CI:** generated XML is compiled with the real `aapt2`, and the demo resolves strings with the real Compose
+  resources runtime (locale fallback, placeholders).
+
+### Fixed
+
+- **Import lost element attributes.** `formatted="false"`, `tools:ignore`, `product` and attributes in other
+  namespaces were dropped, yet the report said *Safe to apply*; without `formatted="false"` the Android build failed.
+  They are now imported, and attributes that differ between locales or use an undeclared namespace block the import.
+- **Non-breaking spaces (U+00A0) at the start or end of an Android string, or next to each other, turned into
+  normal spaces or vanished on import.** Only ASCII whitespace is collapsed now, as in AAPT2.
+- **Android KMP libraries:** modules with `com.android.kotlin.multiplatform.library` are detected as Android resource
+  modules; new files go to `src/androidMain/res/values*/`.
+- **Format argument inspection:** `R.string.*` now counts every `java.util.Formatter` specifier, so
+  `stringResource(R.string.price, 9.99)` for `%1$.2f` is no longer flagged. `Res.string.*` counts only `%1$s` /
+  `%1$d`. Calls with spread arguments (`*args`) are not flagged, named `formatArgs = arrayOf(…)` is counted, and
+  `context.getString(R.string.x, …)` and `getString(Res.string.x, …)` are checked as well.
+- **Marketplace compatibility:** the plugin now declares its dependency on the bundled Gradle plugin, so IDEs
+  without Gradle support (WebStorm, PyCharm, DataGrip, ...) are no longer listed as compatible; sync and import run
+  Gradle tasks and do not work there.
+
 ## [2.0.1]
 
 Faster lookups in large projects and threading fixes; no new features. Same content as

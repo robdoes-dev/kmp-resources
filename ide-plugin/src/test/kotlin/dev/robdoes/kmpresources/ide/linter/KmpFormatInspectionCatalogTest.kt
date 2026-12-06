@@ -9,6 +9,15 @@ internal class KmpFormatInspectionCatalogTest : BasePlatformTestCase() {
 
     override fun runInDispatchThread(): Boolean = false
 
+    /** The light project is shared between test classes: leave it without a catalog for the next ones. */
+    override fun tearDown() {
+        try {
+            CatalogTestSupport.useNoCatalog(project)
+        } finally {
+            super.tearDown()
+        }
+    }
+
     fun testArgumentsAreCheckedAgainstTheCatalogWithoutXmlFiles() {
         CatalogTestSupport.useCatalog(
             project,
