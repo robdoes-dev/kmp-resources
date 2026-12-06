@@ -2,6 +2,47 @@
 
 ## [Unreleased]
 
+## [2.0.0]
+
+KMP Resources 2.0 is a rewrite: all strings, plurals and string arrays of a multi-module project live in one
+YAML catalog, `kmp-resources.yml`. A new Gradle settings plugin generates the `strings.xml` of every module from
+it, and the IDE plugin becomes the editor of the catalog. This release contains everything from
+[2.0.0-alpha.1](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.0.0-alpha.1),
+[2.0.0-rc.1](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.0.0-rc.1) and
+[2.0.0-rc.2](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.0.0-rc.2).
+
+### Changed
+
+- **Breaking: one catalog instead of per-module XML.** The IDE plugin no longer edits `strings.xml` directly.
+  Existing resources move into the catalog once: in the IDE with *Import existing strings.xml files…* in the empty
+  *Catalog* tab, or with `./gradlew kmpResourcesImport --default-locale=<tag> --apply`. See
+  [Migrating from v1](https://robdoes-dev.github.io/kmp-resources/migration-from-v1/).
+- **The import asks before it changes anything.** It adds the Gradle plugin to `settings.gradle(.kts)` and syncs
+  Gradle when it is missing, asks for the language of the `values/` folders with a filterable list of all locales,
+  and shows the report of a dry run (entries, files, name clashes, duplicates) before it is applied. The import is
+  only applied if regenerating from the new catalog reproduces every original file.
+
+### Added
+
+- **Gradle settings plugin `dev.rob-does.kmp-resources`:** generates the XML of every module (Compose
+  Multiplatform and Android), imports existing XML, checks the catalog in CI (`kmpResourcesCheck`) and splits or
+  merges the catalog per locale. Hand-edited generated files are protected and reported.
+- **Catalog table:** filter, edit, rename and merge entries across modules; name clashes, duplicates, missing
+  translations and unused keys are grouped in the detail pane.
+- **Manage locales:** add and remove locales and change the default locale.
+- **Android `R.string` support** next to Compose `Res.string`: navigation (Cmd+B), hover, folding with a preview
+  locale, "Create resource" quick fix and rename that follows module dependencies.
+- **Hand edits of generated XML** can be taken over into the catalog or discarded.
+- **Changes made outside the IDE** (Git, text editor) are noticed and code references can be renamed.
+- **`.kmpresourcesignore`** excludes resource files managed by other tools; editable in the settings and from the
+  project view.
+- **Settings page** (Tools → KMP Resources), also reachable from the gear in the tool window.
+
+### Fixed
+
+- **Compatibility with upcoming IDE versions:** the IDE plugin uses no deprecated, internal or
+  scheduled-for-removal platform APIs (checked with the IntelliJ Plugin Verifier against 2025.3 to 2026.3).
+
 ## [2.0.0-rc.2]
 
 Second release candidate for 2.0.0. It contains everything from
@@ -90,7 +131,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.2...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...HEAD
+[2.0.0]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0
 [2.0.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-rc.1...2.0.0-rc.2
 [2.0.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0-alpha.1...2.0.0-rc.1
 [2.0.0-alpha.1]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0-alpha.1

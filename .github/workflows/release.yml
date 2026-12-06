@@ -2,7 +2,7 @@ name: Release
 # Publishes the IDE plugin (JetBrains Marketplace) and the Gradle plugin (Gradle Plugin Portal) with the same version.
 # staging: pre-release versions (pluginVersion with a suffix such as "-alpha.1") go to the Marketplace channel of
 #          the suffix ("alpha") and to the Plugin Portal.
-# main:    publishes on a GitHub release (created by release-please); the Marketplace default channel.
+# main:    publishes on a GitHub release (created by hand from a tag on main); the Marketplace default channel.
 #          A GitHub pre-release (tag of a staging version) publishes nothing.
 # The two uploads are separate jobs: a failed one can be re-run without uploading the other version a second time.
 # Missing secrets fail the job instead of skipping it, so a release is never silently left out.

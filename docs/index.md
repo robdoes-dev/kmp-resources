@@ -82,7 +82,6 @@ Both plugins read the same catalog and the same `.kmpresourcesignore`, so the ID
 - [Migrating from v1](migration-from-v1.md) – if you used the KMP Resources table editor before.
 - [YAML format](catalog/format.md) – the complete catalog reference.
 
-!!! note "Status"
-    KMP Resources 2.0 is in **alpha**. The catalog format (`schemaVersion: 1`) is stable in intent, but details may
-    still change before the first stable release. Feedback is very welcome in the
+!!! note "Feedback"
+    Feedback and bug reports are very welcome in the
     [issue tracker](https://github.com/robdoes-dev/kmp-resources/issues).

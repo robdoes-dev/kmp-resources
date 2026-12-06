@@ -1,8 +1,15 @@
 # Compatibility
 
-!!! note "Alpha"
-    The values below are what the current build declares. A tested matrix of Android Gradle Plugin, Compose
-    Multiplatform and IDE versions will be added before the first stable release.
+The minimum versions below are what the plugins declare. 2.0.0 was tested with:
+
+- **IDE:** checked with the IntelliJ Plugin Verifier against IntelliJ IDEA 2025.3, 2026.1, 2026.2 and 2026.3, and
+  used in Android Studio 2026.2.
+- **Build:** Gradle 9.6.1, Android Gradle Plugin 9.5, Kotlin 2.4.20 and Compose Multiplatform 1.13 – the demo
+  project of this repository and an app with 35 modules and about 1,800 entries (import, generation, check and
+  build).
+
+Older versions within the minimums are expected to work but are not tested on every release. Please report
+problems in the [issue tracker](https://github.com/robdoes-dev/kmp-resources/issues).
 
 ## Gradle plugin
 
