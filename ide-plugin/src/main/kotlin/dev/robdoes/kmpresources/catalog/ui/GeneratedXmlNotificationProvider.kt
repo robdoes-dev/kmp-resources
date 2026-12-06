@@ -58,8 +58,8 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
             } else {
                 EditorNotificationPanel(editor, EditorNotificationPanel.Status.Warning).apply {
                     text = message("generated.banner.modified")
-                    createActionLabel(message("generated.banner.apply")) { applyToCatalog(project, file, target) }
-                    createActionLabel(message("generated.banner.discard")) { discard(project, file, target) }
+                    createActionLabel(message("generated.banner.apply")) { later(project) { applyToCatalog(project, file, target) } }
+                    createActionLabel(message("generated.banner.discard")) { later(project) { discard(project, file, target) } }
                 }
             }
         }
@@ -78,6 +78,13 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
             }
         }
     }
+
+    /**
+     * Runs a banner action as a separate EDT event. The link callback itself may run without the write-intent lock
+     * (Android Studio 2026.2), so reading and saving documents there fails; an `invokeLater` event holds it.
+     */
+    private fun later(project: Project, action: () -> Unit) =
+        ApplicationManager.getApplication().invokeLater(action, project.disposed)
 
     private fun applyToCatalog(project: Project, file: VirtualFile, target: Target) {
         val state = CatalogLookup.loaded(project) ?: return notify(project, message("catalog.edit.not.loaded"), NotificationType.WARNING)

@@ -6,7 +6,7 @@ import com.intellij.icons.AllIcons
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.EDT
-import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.command.writeCommandAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Iconable
@@ -82,12 +82,12 @@ internal class KmpCreateResourceIntention : PsiElementBaseIntentionAction(), Pri
 
             when (val result = CatalogEditor(project).apply(CatalogEdit.Upsert(null, entry))) {
                 is EditResult.Rejected -> notify(project, result.reason)
-                is EditResult.Applied -> withContext(Dispatchers.EDT) {
-                    val file = filePointer?.element ?: return@withContext
-                    if (basePackage == null) return@withContext
-                    WriteCommandAction.runWriteCommandAction(project, KmpResourcesBundle.message("command.create.resource.name"), null, {
+                is EditResult.Applied -> if (basePackage != null) {
+                    // The PSI is read and changed inside the write command, after the catalog edit finished.
+                    writeCommandAction(project, KmpResourcesBundle.message("command.create.resource.name")) {
+                        val file = filePointer?.element?.takeIf { it.isValid } ?: return@writeCommandAction
                         addImport(file, "$basePackage.${CatalogLookup.accessorOf(entry.name)}", basePackage)
-                    })
+                    }
                 }
             }
         }

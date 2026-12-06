@@ -3,6 +3,7 @@ package dev.robdoes.kmpresources.catalog
 import com.intellij.openapi.vfs.VirtualFile
 import dev.robdoes.kmpresources.core.ignore.IgnoredResource
 import dev.robdoes.kmpresources.core.model.Catalog
+import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
 
@@ -43,5 +44,13 @@ internal sealed interface CatalogState {
     ) : CatalogState {
         /** Problems grouped by entry id for fast lookup in the table. */
         val problemsById: Map<String, List<CatalogProblem>> by lazy { problems.filter { it.key != null }.groupBy { it.key!! } }
+
+        /**
+         * Entries by XML tag and accessor name (`string` to `settings_title`), for lookups from code. Built once per
+         * catalog state, so folding, hover and inspections do not scan all entries for every reference.
+         */
+        val entriesByAccessor: Map<Pair<String, String>, List<CatalogEntry>> by lazy {
+            catalog.entries.values.groupBy { it.type.xmlTag to it.name.replace('.', '_') }
+        }
     }
 }

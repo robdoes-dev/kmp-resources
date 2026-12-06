@@ -1,25 +1,15 @@
 package dev.robdoes.kmpresources.core.infrastructure.resolver
 
-import com.intellij.ide.highlighter.XmlFileType
-import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
-import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.Key
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
-import com.intellij.psi.SmartPointerManager
-import com.intellij.psi.SmartPsiElementPointer
-import com.intellij.psi.search.DelegatingGlobalSearchScope
-import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScope
-import com.intellij.psi.util.CachedValue
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.xml.XmlFile
 import com.intellij.psi.xml.XmlTag
-import dev.robdoes.kmpresources.core.application.service.ResourceSystemDetectionService
+import com.intellij.util.indexing.FileBasedIndex
+import dev.robdoes.kmpresources.core.infrastructure.index.KMP_RESOURCE_DECLARATION_INDEX_NAME
+import dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceDeclarationIndex
 import dev.robdoes.kmpresources.core.shared.ResourceKeyNormalizer
 import dev.robdoes.kmpresources.domain.model.AndroidNativeSystem
 import dev.robdoes.kmpresources.domain.model.ComposeMultiplatformSystem
@@ -32,8 +22,8 @@ import org.jetbrains.kotlin.psi.psiUtil.getQualifiedExpressionForSelector
 /**
  * The `KmpResourceResolver` object provides functionality for resolving and managing resource references
  * within a Kotlin Multiplatform Project, specifically targeting XML resources used by Compose UI.
- * It handles resource resolution and lookup based on Kotlin code references or XML declarations
- * while leveraging a caching mechanism to optimize performance.
+ * It handles resource resolution and lookup based on Kotlin code references or XML declarations; declarations are
+ * found through [KmpResourceDeclarationIndex].
  */
 internal object KmpResourceResolver {
 
@@ -56,19 +46,6 @@ internal object KmpResourceResolver {
     ) {
         val xmlTag: String get() = type.xmlTag
     }
-
-    /**
-     * A unique key used for caching resolved resources and their associated XML tags within a project's scope.
-     *
-     * This key is utilized to efficiently retrieve a cached map that associates `ResolvedResource` instances
-     * with lists of `SmartPsiElementPointer<XmlTag>`, representing the XML tags corresponding to the resources.
-     *
-     * The caching mechanism leverages IntelliJ's `CachedValuesManager` to reduce repeated computations and ensure
-     * accurate and up-to-date data based on the modification state of the project (`PsiModificationTracker.MODIFICATION_COUNT`).
-     *
-     */
-    private val RESOURCE_CACHE_KEY =
-        Key.create<CachedValue<Map<ResolvedResource, List<SmartPsiElementPointer<XmlTag>>>>>("KmpResourceCache")
 
     /**
      * Resolves a resource reference from the given PSI element.
@@ -125,66 +102,28 @@ internal object KmpResourceResolver {
     }
 
     /**
-     * Searches for XML tags in the project's resources that match the specified resolved resource.
+     * Finds the XML tags in the project's resource files that declare [resolved] (same type, same normalized name),
+     * in every module and locale.
      *
-     * This method scans the project's XML resource files to find tags that align with the provided
-     * `ResolvedResource` object. The search scope is limited to project resources tied to Compose,
-     * and the results are cached for performance optimization.
-     *
-     * @param project The current project within which the search is performed.
-     * @param resolved The resolved resource object containing the key and type used to locate matching XML tags.
-     * @return A list of matching XML tags as `XmlTag` objects. If no matches are found, an empty list is returned.
+     * [KmpResourceDeclarationIndex] narrows the search to the files that declare the resource, so only those are
+     * parsed; the platform keeps the index current, no project-wide cache has to be rebuilt after edits. The
+     * resource system of [resolved] does not matter: `Res.string.x` and `R.string.x` find the same declarations.
+     * Returns an empty list while the IDE is indexing.
      */
     fun findXmlTags(project: Project, resolved: ResolvedResource): List<XmlTag> {
-        return try {
-            val cachedMap = CachedValuesManager.getManager(project).getCachedValue(project, RESOURCE_CACHE_KEY, {
-                val map = mutableMapOf<ResolvedResource, MutableList<SmartPsiElementPointer<XmlTag>>>()
-                val pointerManager = SmartPointerManager.getInstance(project)
-
-                val composeScope = object : DelegatingGlobalSearchScope(project) {
-                    override fun contains(file: com.intellij.openapi.vfs.VirtualFile): Boolean {
-                        val detectionService = project.service<ResourceSystemDetectionService>()
-                        val system = detectionService.detectSystem(file)
-                        return file.path.contains(system.baseResourceDirName)
-                    }
-
-                    override fun isSearchInModuleContent(aModule: com.intellij.openapi.module.Module) = true
-                    override fun isSearchInLibraries() = false
-                }
-                val searchScope = GlobalSearchScope.projectScope(project).intersectWith(composeScope)
-
-                val xmlFiles = FileTypeIndex.getFiles(XmlFileType.INSTANCE, searchScope)
-
-                for (vFile in xmlFiles) {
-                    val xmlFile = PsiManager.getInstance(project).findFile(vFile) as? XmlFile ?: continue
-                    val rootTag = xmlFile.rootTag ?: continue
-
-                    for (tag in rootTag.subTags) {
-                        val rawName = tag.getAttributeValue("name") ?: continue
-                        val normalizedName = ResourceKeyNormalizer.normalize(rawName)
-                        val resType = ResourceType.fromXmlTag(tag.name) ?: continue
-
-                        val resKey = ResolvedResource(normalizedName, resType)
-
-                        map.getOrPut(resKey) { mutableListOf() }
-                            .add(pointerManager.createSmartPsiElementPointer(tag))
-                    }
-                }
-
-                val resultMap: Map<ResolvedResource, List<SmartPsiElementPointer<XmlTag>>> = map
-                CachedValueProvider.Result.create(resultMap, PsiModificationTracker.MODIFICATION_COUNT)
-            }, false)
-
-            cachedMap[resolved]?.mapNotNull { it.element } ?: emptyList()
-        } catch (e: ProcessCanceledException) {
-            throw e
-        } catch (e: Exception) {
-            if (e.javaClass.name.contains("JobCancellationException")) {
-                throw ProcessCanceledException(e)
+        if (DumbService.isDumb(project)) return emptyList()
+        val name = ResourceKeyNormalizer.normalize(resolved.key)
+        val files = FileBasedIndex.getInstance().getContainingFiles(
+            KMP_RESOURCE_DECLARATION_INDEX_NAME,
+            KmpResourceDeclarationIndex.key(resolved.type, name),
+            GlobalSearchScope.projectScope(project),
+        )
+        val psiManager = PsiManager.getInstance(project)
+        return files.sortedBy { it.path }.flatMap { file ->
+            val root = (psiManager.findFile(file) as? XmlFile)?.rootTag ?: return@flatMap emptyList()
+            root.subTags.filter { tag ->
+                tag.name == resolved.xmlTag && tag.getAttributeValue("name")?.let(ResourceKeyNormalizer::normalize) == name
             }
-            // Navigation then simply finds nothing; the cause is kept for debugging.
-            thisLogger().debug("Resolving resource XML tags failed", e)
-            emptyList()
         }
     }
 }

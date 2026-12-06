@@ -30,13 +30,16 @@ internal object ImportLocales {
     /**
      * Finds the locales of all translated `values-*` folders below `src/<sourceSet>/{res,composeResources}` in
      * [root]. Folders with other qualifiers (`values-night`, `values-v31`) are left out.
+     *
+     * @param isCancelled checked for every directory; the scan stops early (with a partial result) once it is `true`.
      */
-    fun translationsIn(root: Path): Set<LocaleTag> {
+    fun translationsIn(root: Path, isCancelled: () -> Boolean = { false }): Set<LocaleTag> {
         val found = sortedSetOf<LocaleTag>()
         val resourceDirs = ResourcePlatform.entries.map { it.resourceDirName }.toSet()
         try {
             Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (isCancelled()) return FileVisitResult.TERMINATE
                     val name = dir.fileName?.toString() ?: return FileVisitResult.CONTINUE
                     if (dir != root && (name.startsWith(".") || name in SKIPPED_DIRS)) return FileVisitResult.SKIP_SUBTREE
                     val parent = dir.parent
