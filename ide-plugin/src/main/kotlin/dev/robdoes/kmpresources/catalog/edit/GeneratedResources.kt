@@ -38,6 +38,9 @@ import dev.robdoes.kmpresources.core.yaml.CatalogProblem
  *   are left to the Gradle task `kmpResourcesSync`.
  * @property accessorsChanged Compose Multiplatform modules whose set of resource names changed, so their generated
  *   `Res.*` accessors are out of date until the Compose Gradle tasks run again.
+ * @property accessorSourceSets for each module in [accessorsChanged], the source sets (directory names below `src/`)
+ *   whose `composeResources` hold the module's generated XML before or after the change; their accessor tasks must
+ *   run (see [ComposeAccessorTasks]).
  */
 internal data class GenerationReport(
     val written: List<String> = emptyList(),
@@ -46,6 +49,7 @@ internal data class GenerationReport(
     val skipped: List<String> = emptyList(),
     val gradleFallback: List<ModulePath> = emptyList(),
     val accessorsChanged: List<ModulePath> = emptyList(),
+    val accessorSourceSets: Map<ModulePath, Set<String>> = emptyMap(),
 )
 
 /**
@@ -136,11 +140,16 @@ internal class GeneratedResources(
                 .map { message("generate.skipped.composeVersion", run.path(it.relativeDir), it.locale.value) }
             report = run.apply(plan, files, catalogFileName, SyncOptions(catalog.settings.defaultFileName, overwriteModified), report)
             report = report.copy(skipped = report.skipped + versionSkipped)
-            if (target.platform == ResourcePlatform.COMPOSE && (
-                    previous == null || accessorNames(ResourceGenerator.plan(previous, module, target.platform, target.sourceSet, supportsScripts)) != accessorNames(plan)
+            val previousPlan = if (target.platform == ResourcePlatform.COMPOSE) previous?.let { ResourceGenerator.plan(it, module, target.platform, target.sourceSet, supportsScripts) } else null
+            if (target.platform == ResourcePlatform.COMPOSE && (previousPlan == null || accessorNames(previousPlan) != accessorNames(plan))) {
+                // `src/<sourceSet>/composeResources/values…`: the source sets whose accessors change.
+                val sourceSets = (plan.files + previousPlan?.files.orEmpty())
+                    .mapNotNull { file -> file.relativeDir.split('/').takeIf { it.size > 2 && it[0] == "src" }?.get(1) }
+                    .toSortedSet() + target.sourceSet
+                report = report.copy(
+                    accessorsChanged = report.accessorsChanged + module,
+                    accessorSourceSets = report.accessorSourceSets + (module to sourceSets.toSortedSet()),
                 )
-            ) {
-                report = report.copy(accessorsChanged = report.accessorsChanged + module)
             }
         }
         return report

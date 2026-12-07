@@ -5,7 +5,9 @@ import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.Project
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
+import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
+import dev.robdoes.kmpresources.catalog.ui.textListRenderer
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.openapi.application.EDT
@@ -118,6 +120,11 @@ internal class KmpResourcesConfigurable(private val project: Project) :
 
         group(message("settings.group.editing")) {
             row { checkBox(message("settings.auto.sync")).bindSelected(personal::autoSyncAfterSave).comment(message("settings.auto.sync.comment"), MAX_LINE_LENGTH_WORD_WRAP) }
+            row(message("settings.accessor.updates")) {
+                comboBox(KmpResourcesSettings.AccessorUpdateMode.entries)
+                    .applyToComponent { renderer = textListRenderer { message("settings.accessor.updates.${it.name.lowercase()}") } }
+                    .bindItem({ personal.accessorUpdateMode }, { personal.accessorUpdateMode = it ?: KmpResourcesSettings.AccessorUpdateMode.BATCHED })
+            }.rowComment(message("settings.accessor.updates.comment"), MAX_LINE_LENGTH_WORD_WRAP)
             row { checkBox(message("settings.confirm.discard")).bindSelected(personal::confirmDiscardChanges) }
             row { checkBox(message("settings.markers")).bindSelected(personal::showClashAndDuplicateMarkers) }
         }

@@ -104,8 +104,8 @@ internal sealed interface EditResult {
 /**
  * Applies [CatalogEdit]s: rewrites the catalog files, for renames the `Res.*` references and imports, and – if
  * regenerating after saving is enabled – the generated XML of the affected modules, all in one undoable command (see
- * [GeneratedResources]). Gradle is only started for modules the IDE cannot generate itself and, through a Gradle
- * project sync, when the `Res.*` accessor names of a Compose Multiplatform module change.
+ * [GeneratedResources]). Gradle is only started for modules the IDE cannot generate itself and, through
+ * [ResAccessorUpdates], when the `Res.*` accessor names of a Compose Multiplatform module change.
  */
 internal class CatalogEditor(
     private val project: Project,
@@ -119,6 +119,11 @@ internal class CatalogEditor(
     private val xmlReferenceScope: (Project, Collection<ModulePath>) -> GlobalSearchScope = ProjectModules::scope,
     /** Writes the generated XML; replaceable in tests (module directories outside the light test project). */
     private val generatedResources: GeneratedResources = GeneratedResources(project),
+    /**
+     * Receives the Compose modules and source sets whose `Res.*` accessors changed (see
+     * [GenerationReport.accessorSourceSets]); replaceable in tests.
+     */
+    private val accessorUpdates: (Map<ModulePath, Set<String>>) -> Unit = { ResAccessorUpdates.getInstance(project).request(it) },
 ) {
 
     suspend fun apply(edit: CatalogEdit): EditResult {
@@ -183,9 +188,9 @@ internal class CatalogEditor(
 
     /**
      * Starts what the IDE cannot do itself after XML was generated: `kmpResourcesSync` for modules it could not
-     * generate, and a Gradle project sync when `Res.*` accessor names of a Compose Multiplatform module changed. The
-     * Compose plugin hooks its accessor generation into the IDE import (`prepareKotlinIdeaImport`), so the sync
-     * regenerates them without project properties, and the configuration cache stays valid. Also shows the files that
+     * generate, and – through [accessorUpdates] ([ResAccessorUpdates]: batched, never two runs at a time) – the
+     * Compose accessor tasks when `Res.*` accessor names of a Compose Multiplatform module changed. These tasks run
+     * without project properties, so the configuration cache stays valid. Also shows the files that
      * were not updated (hand edits, catalog problems) if [notifySkipped] is set. With [overwriteModified], Gradle
      * also discards hand edits in the modules it generates.
      */
@@ -195,7 +200,7 @@ internal class CatalogEditor(
             overwriteModified -> report.gradleFallback.forEach { GradleResourceSync.regenerateDiscardingEdits(project, it) }
             else -> GradleResourceSync.sync(project, report.gradleFallback)
         }
-        if (report.accessorsChanged.isNotEmpty()) GradleResourceSync.syncProject(project)
+        if (report.accessorsChanged.isNotEmpty()) accessorUpdates(report.accessorSourceSets.filterKeys { it in report.accessorsChanged })
         if (notifySkipped && report.skipped.isNotEmpty()) {
             val listed = report.skipped.take(MAX_LISTED).joinToString("<br>") { StringUtil.escapeXmlEntities(it) } +
                 if (report.skipped.size > MAX_LISTED) "<br>…" else ""

@@ -136,6 +136,18 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         }
         project.tasks.named { it == "check" }.configureEach { it.dependsOn(check) }
 
+        // Fixed order when the tasks meet in one invocation: kmpResourcesCheck -> generateKmpResources -> checkKmpResources.
+        // The explicit CI check (`./gradlew kmpResourcesCheck build`) sees the files as committed; a plain
+        // `./gradlew build` regenerates first and its module check then verifies the result. kmpResourcesCheck does not
+        // depend on the module checks (it reads all modules itself), so the two rules form no cycle. mustRunAfter only
+        // orders tasks that are already in the task graph; it adds none
+        // (https://docs.gradle.org/current/userguide/controlling_task_execution.html#sec:ordering_tasks).
+        // mustRunAfter accepts everything dependsOn accepts, including a task path. The root task is referenced by its
+        // path: under Isolated Projects the task object of another project must not be referenced, a path is allowed
+        // (https://docs.gradle.org/current/userguide/isolated_projects.html#sec:faq_cross_project_task_dependencies).
+        generate.configure { it.mustRunAfter(":$CHECK_ALL_TASK") }
+        check.configure { it.mustRunAfter(generate) }
+
         // Generate before the resource processing of Compose Multiplatform and Android.
         project.tasks.named { name ->
             name.startsWith("prepareComposeResourcesTaskFor") ||
@@ -163,7 +175,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.description = "Regenerates string resources and accessors. Usage: ./gradlew kmpResourcesSync [-Pmod=:feature:a,:feature:b]"
             task.dependsOn(requestedModules.map { path -> if (path == ":") ":$SYNC_TASK" else "$path:$SYNC_TASK" })
         }
-        project.tasks.register("kmpResourcesCheck", CheckAllKmpResourcesTask::class.java) { task ->
+        project.tasks.register(CHECK_ALL_TASK, CheckAllKmpResourcesTask::class.java) { task ->
             task.group = GROUP
             task.description = "Checks the catalog and all modules and prints one report."
             task.catalogFile.set(extension.catalogFile)
@@ -197,6 +209,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.catalogFile.set(extension.catalogFile)
             task.applyImport.convention(false)
             task.addLocale.convention(false)
+            task.acceptIdentical.convention(false)
             task.workDir.set(project.layout.buildDirectory.dir("kmpResources"))
             task.rootDir.set(rootDir)
         }
@@ -223,6 +236,9 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         public const val GENERATE_TASK: String = "generateKmpResources"
         public const val SYNC_TASK: String = "syncKmpResources"
         public const val CHECK_TASK: String = "checkKmpResources"
+
+        /** Root task that checks the catalog and all modules; every module's generation runs after it. */
+        private const val CHECK_ALL_TASK: String = "kmpResourcesCheck"
 
         /** Name of the shared [CatalogService]. */
         private const val CATALOG_SERVICE: String = "kmpResourcesCatalog"

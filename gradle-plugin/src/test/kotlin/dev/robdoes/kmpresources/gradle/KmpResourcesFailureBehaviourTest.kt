@@ -238,17 +238,17 @@ class KmpResourcesFailureBehaviourTest {
     }
 
     /**
-     * The documented CI recipe (docs/gradle/tasks.md, "In CI"): `./gradlew kmpResourcesCheck` runs as its own step
-     * before `./gradlew build`. The check reports the stale committed file without touching it; a later `build` with
-     * `generateOnBuild` regenerates it, which is why the check must run first and on its own.
+     * The documented CI recipe (docs/gradle/tasks.md, "In CI"): `./gradlew kmpResourcesCheck build` in one invocation.
+     * `kmpResourcesCheck` runs before `generateKmpResources`, so it reports the stale committed file without touching
+     * it. A plain `build` with `generateOnBuild` regenerates the file first and its module checks then pass.
      */
     @Test
     fun `the CI recipe reports a stale generated file before build regenerates it`() {
         val committed = makeAuthStale()
 
-        val check = buildAndFail("kmpResourcesCheck")
+        val check = buildAndFail("kmpResourcesCheck", "build")
         assertContains(check.output, "is out of date")
-        assertEquals(committed, authStrings.readText(), "the check step must not rewrite the file")
+        assertEquals(committed, authStrings.readText(), "the check must fail before the file is rewritten")
 
         build("build")
         assertNotEquals(committed, authStrings.readText(), "generateOnBuild regenerates the file during build")

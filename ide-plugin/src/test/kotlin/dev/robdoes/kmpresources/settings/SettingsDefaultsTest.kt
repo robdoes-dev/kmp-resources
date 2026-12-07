@@ -15,6 +15,11 @@ internal class SettingsDefaultsTest : BasePlatformTestCase() {
     fun testPersonalSettingsHaveTheDocumentedDefaults() {
         val defaults = KmpResourcesSettings.Options()
         assertTrue("Regenerate affected modules after saving", defaults.autoSyncAfterSave)
+        assertEquals("Update Res accessors after edits | Batched", KmpResourcesSettings.AccessorUpdateMode.BATCHED, defaults.accessorUpdateMode)
+        defaults.accessorUpdateMode = KmpResourcesSettings.AccessorUpdateMode.OFF
+        assertEquals("stored by name", "OFF", defaults.accessorUpdates)
+        defaults.accessorUpdates = "UNKNOWN"
+        assertEquals("an unknown stored value falls back to Batched", KmpResourcesSettings.AccessorUpdateMode.BATCHED, defaults.accessorUpdateMode)
         assertTrue("Ask before discarding unsaved changes in edit dialogs", defaults.confirmDiscardChanges)
         assertTrue("Mark name clashes and duplicate values in the table", defaults.showClashAndDuplicateMarkers)
         assertTrue("Show all translations in the quick documentation", defaults.showTranslationsOnHover)

@@ -25,6 +25,18 @@ import javax.xml.parsers.DocumentBuilderFactory
  *   as a format string (needed for texts like `%s of %s`).
  * @property attributes every other attribute of the element by its qualified name as written in the file
  *   (e.g. `tools:ignore`, `product`), without `name`, `translatable` and `formatted`.
+ * @property itemAttributes qualified names of the attributes found on the `<item>` children that [value] does not
+ *   represent: every attribute except `quantity` on the items of a `<plurals>`, every attribute on the items of a
+ *   `<string-array>`. Like [hasMarkup], they are only recorded so that the import can block instead of dropping them;
+ *   they are neither rendered nor part of [SemanticHash].
+ * @property invalidQuantities the `quantity` values of the `<plurals>` items that are not exactly a [PluralCategory]
+ *   name, in document order; `""` for an item without (or with an empty) `quantity`. Such items are not in [value];
+ *   like [itemAttributes] they are only recorded so that the import can block instead of dropping them.
+ * @property duplicateQuantities the plural categories that more than one `<plurals>` item uses; [value] keeps the
+ *   text of the last of them. Recorded for the import like [invalidQuantities].
+ * @property unknownChildren tag names of the child elements of a `<plurals>` or `<string-array>` other than
+ *   `<item>`, `<skip>` and `<eat-comment>`, distinct and in document order. They are not in [value]; recorded for the
+ *   import like [invalidQuantities].
  */
 public data class XmlResourceElement(
     val type: ResourceType,
@@ -34,6 +46,10 @@ public data class XmlResourceElement(
     val hasMarkup: Boolean = false,
     val formatted: Boolean = true,
     val attributes: Map<String, String> = emptyMap(),
+    val itemAttributes: Set<String> = emptySet(),
+    val invalidQuantities: List<String> = emptyList(),
+    val duplicateQuantities: Set<String> = emptySet(),
+    val unknownChildren: List<String> = emptyList(),
 )
 
 /**
@@ -266,6 +282,10 @@ public object ResourceXml {
         val translatable = element.getAttribute("translatable") != "false"
         val unescape = platform.escaper::unescape
         var markup = false
+        val itemAttributes = sortedSetOf<String>()
+        val invalidQuantities = mutableListOf<String>()
+        val duplicateQuantities = sortedSetOf<String>()
+        val unknownChildren = if (type == ResourceType.STRING) emptyList() else element.unknownChildTags()
         val value: ResourceValue = when (type) {
             ResourceType.STRING -> {
                 markup = element.hasChildElements()
@@ -275,13 +295,24 @@ public object ResourceXml {
                 val forms = linkedMapOf<PluralCategory, String>()
                 element.childElements("item").forEach { item ->
                     markup = markup || item.hasChildElements()
-                    PluralCategory.fromYamlName(item.getAttribute("quantity"))?.let { forms[it] = unescape(item.textContent) }
+                    itemAttributes += item.attributeNames() - PLURAL_ITEM_ATTRIBUTE
+                    // Only the exact category name is modelled. AAPT2 also accepts surrounding whitespace and Compose
+                    // ignores case, but the generator writes the plain name, so anything else is recorded as invalid.
+                    val quantity = item.getAttribute(PLURAL_ITEM_ATTRIBUTE)
+                    when (val category = PluralCategory.fromYamlName(quantity)) {
+                        null -> invalidQuantities += quantity
+                        else -> {
+                            if (category in forms) duplicateQuantities += quantity
+                            forms[category] = unescape(item.textContent)
+                        }
+                    }
                 }
                 ResourceValue.Plural(PluralCategory.entries.filter { it in forms }.associateWith { forms.getValue(it) })
             }
             ResourceType.ARRAY -> ResourceValue.StringArray(
                 element.childElements("item").map { item ->
                     markup = markup || item.hasChildElements()
+                    itemAttributes += item.attributeNames()
                     unescape(item.textContent)
                 },
             )
@@ -293,7 +324,30 @@ public object ResourceXml {
             val attribute = all.item(i)
             if (attribute.nodeName !in MODELLED_ATTRIBUTES) attributes[attribute.nodeName] = attribute.nodeValue
         }
-        return XmlResourceElement(type, name, value, translatable, markup, formatted, attributes)
+        return XmlResourceElement(type, name, value, translatable, markup, formatted, attributes, itemAttributes, invalidQuantities, duplicateQuantities, unknownChildren)
+    }
+
+    /** The only `<item>` attribute the model represents: the plural category of a `<plurals>` item. */
+    private const val PLURAL_ITEM_ATTRIBUTE = "quantity"
+
+    /**
+     * Child elements of `<plurals>` and `<string-array>` that AAPT2 skips without an error (`ShouldIgnoreElement` in
+     * https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/tools/aapt2/ResourceParser.cpp);
+     * every other child except `<item>` is an "unknown tag" error there.
+     */
+    private val IGNORED_CHILD_TAGS = setOf("skip", "eat-comment")
+
+    /** Tag names of the child elements other than `<item>` and [IGNORED_CHILD_TAGS], distinct, in document order. */
+    private fun Element.unknownChildTags(): List<String> {
+        val tags = linkedSetOf<String>()
+        forEach { if (it is Element && it.tagName != "item" && it.tagName !in IGNORED_CHILD_TAGS) tags += it.tagName }
+        return tags.toList()
+    }
+
+    /** Qualified names of all attributes of this element, including namespace declarations. */
+    private fun Element.attributeNames(): Set<String> {
+        val all = attributes
+        return (0 until all.length).mapTo(mutableSetOf()) { all.item(it).nodeName }
     }
 
     private fun newDocumentBuilderFactory(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {

@@ -159,6 +159,7 @@ Continue with the [IDE overview](ide/overview.md).
 
 prints one report for the catalog and all modules and fails on errors – for example a generated file that was edited
 by hand or is out of date, or a translation with different format arguments. Each module's `check` task also depends
-on its own `checkKmpResources`. Run it as its own step before `./gradlew build`: the build regenerates out-of-date
-files first, so only a check that runs before it sees the committed state. See
+on its own `checkKmpResources`, which runs after the build has regenerated the files. To catch an out-of-date file in
+the commit, run `./gradlew kmpResourcesCheck build`: `kmpResourcesCheck` always runs before the build regenerates any
+file, so it sees the committed state. See
 [Tasks and options](gradle/tasks.md#in-ci).

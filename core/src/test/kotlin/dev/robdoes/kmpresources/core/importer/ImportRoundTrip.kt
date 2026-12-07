@@ -22,15 +22,28 @@ internal object ImportRoundTrip {
     /** Tags of the string resources the importer is responsible for. */
     private val STRING_TAGS = setOf("string", "plurals", "string-array")
 
+    /** Child elements of `<plurals>` and `<string-array>` that AAPT2 skips. */
+    private val IGNORED_CHILD_TAGS = setOf("skip", "eat-comment")
+
     /**
      * One top-level string resource reduced to what AAPT2 and Lint see in its start tag.
      *
      * @property tag the element name, e.g. `string`.
      * @property name the `name` attribute.
      * @property attributes every other attribute as `{namespaceUri}localName=value`, sorted.
+     * @property itemAttributes the attributes of each `<item>` child in the same form (including `quantity`), one
+     *   sorted list per item; the items are sorted too, because plural items may be written in any order. Any other
+     *   child element of a `<plurals>` or `<string-array>` except `<skip>` and `<eat-comment>` appears as a
+     *   one-element list `<{namespaceUri}localName>`.
      */
-    data class ResourceSignature(val tag: String, val name: String, val attributes: List<String>) {
-        override fun toString(): String = "<$tag name=\"$name\" ${attributes.joinToString(" ")}>"
+    data class ResourceSignature(
+        val tag: String,
+        val name: String,
+        val attributes: List<String>,
+        val itemAttributes: List<List<String>> = emptyList(),
+    ) {
+        override fun toString(): String =
+            "<$tag name=\"$name\" ${attributes.joinToString(" ")}>" + itemAttributes.joinToString("") { "<item ${it.joinToString(" ")}>" }
     }
 
     /**
@@ -63,8 +76,9 @@ internal object ImportRoundTrip {
     }
 
     /**
-     * Returns the signatures of all original string resources whose start tag (attributes, including namespaced
-     * ones such as `tools:ignore`) does not appear in the regenerated file of the same module and folder.
+     * Returns the signatures of all original string resources whose start tag or `<item>` start tags (attributes,
+     * including namespaced ones such as `tools:ignore`) do not appear in the regenerated file of the same module and
+     * folder.
      *
      * Files in folders that the importer reports as not imported (listed in [ImportReport.skipped]) are left out:
      * they are not taken over, so nothing in them changes.
@@ -99,17 +113,41 @@ internal object ImportRoundTrip {
             val element = children.item(i) as? Element ?: continue
             val tag = element.localName ?: element.tagName
             if (tag !in STRING_TAGS) continue
-            val attributes = mutableListOf<String>()
-            val attrs = element.attributes
-            for (a in 0 until attrs.length) {
-                val attr = attrs.item(a)
-                if (attr.namespaceURI == XMLConstants.XMLNS_ATTRIBUTE_NS_URI) continue
-                if (attr.namespaceURI == null && attr.localName == "name") continue
-                attributes += "{${attr.namespaceURI.orEmpty()}}${attr.localName}=${attr.nodeValue}"
+            val items = mutableListOf<List<String>>()
+            val itemNodes = element.childNodes
+            for (j in 0 until itemNodes.length) {
+                if (tag == "string") break
+                val item = itemNodes.item(j) as? Element ?: continue
+                val childTag = item.localName ?: item.tagName
+                when {
+                    item.namespaceURI == null && childTag == "item" -> items += attributesOf(item, skipName = false)
+                    // AAPT2 ignores these two (ShouldIgnoreElement in tools/aapt2/ResourceParser.cpp), so losing them
+                    // changes nothing.
+                    item.namespaceURI == null && childTag in IGNORED_CHILD_TAGS -> Unit
+                    else -> items += listOf("<{${item.namespaceURI.orEmpty()}}$childTag>")
+                }
             }
-            result += ResourceSignature(tag, element.getAttribute("name"), attributes.sorted())
+            result += ResourceSignature(
+                tag,
+                element.getAttribute("name"),
+                attributesOf(element, skipName = true),
+                items.sortedBy { it.joinToString(" ") },
+            )
         }
         return result
+    }
+
+    /** Every attribute of [element] except namespace declarations (and `name` if [skipName]), sorted. */
+    private fun attributesOf(element: Element, skipName: Boolean): List<String> {
+        val attributes = mutableListOf<String>()
+        val attrs = element.attributes
+        for (a in 0 until attrs.length) {
+            val attr = attrs.item(a)
+            if (attr.namespaceURI == XMLConstants.XMLNS_ATTRIBUTE_NS_URI) continue
+            if (skipName && attr.namespaceURI == null && attr.localName == "name") continue
+            attributes += "{${attr.namespaceURI.orEmpty()}}${attr.localName}=${attr.nodeValue}"
+        }
+        return attributes.sorted()
     }
 
     private fun parse(xml: String): Element {

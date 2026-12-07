@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture, hand-made for KMP Resources tests (see SOURCES.md). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="title">Tasks</string>
+    <!-- Attribute on a plural item next to quantity. -->
+    <plurals name="tasks_left">
+        <item quantity="one" tools:ignore="ImpliedQuantity">One task left</item>
+        <item quantity="other">%d tasks left</item>
+    </plurals>
+    <!-- Attribute on a string-array item. -->
+    <string-array name="sizes">
+        <item tools:ignore="Typos">Smal</item>
+        <item>Large</item>
+    </string-array>
+</resources>

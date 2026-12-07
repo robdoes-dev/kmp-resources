@@ -83,11 +83,15 @@ that contains `<x/>`, `<bx/>` or `<ex/>` cannot be turned back into text; that e
 | `--apply` | Write the catalog. Without it, only the report is printed and written to `build/kmpResources/translation-import-report.md`. |
 | `--add-locale` | Add the file's locale to the catalog if it is not declared yet. Without it, an unknown locale stops the import. |
 | `--locale=<tag>` | Use this locale instead of the file's `target-language`, e.g. when the tool writes `de` and the catalog uses `de-DE`. |
+| `--accept-identical` | Also apply targets that equal their source text without a confirming state (see [Which targets are imported](#which-targets-are-imported)), for texts that really are the same in both languages, such as "OK" or a brand name. |
 
 Units are matched by `resname`, or by `id` if there is no `resname` (as Weblate does), so files that a tool rebuilt
 with its own ids still match. The report lists:
 
 - **new**, **changed** and **unchanged** translations;
+- **needs review** – units whose `state` says the text is translated but not reviewed; imported, check them;
+- **target equals source** – the target is the source text and no state confirms it, so the tool probably filled it
+  in; not applied unless `--accept-identical` is given;
 - **unknown ids** – units that match no entry; ignored;
 - **source text changed since the export** – the `<source>` differs from the current default-locale text. The
   translation was made for the old text, so it is *not* applied. Export again and let the translator check it;
@@ -100,8 +104,46 @@ With `--apply`, everything else is written to the catalog in the layout it is st
 a new locale gets its own `kmp-resources.<locale>.yml`). The catalog files are backed up to
 `build/kmpResources/backup/translation-import-<timestamp>/` first. The import never changes ids, metadata or the
 default locale, and an empty `<target>` never deletes a translation. Plural forms missing in the file are kept from the
-catalog; array items missing in the file are taken from the existing translation. The `state` attribute is not used:
-every non-empty target counts. Run `./gradlew kmpResourcesSync` afterwards to regenerate the XML.
+catalog; array items missing in the file are taken from the existing translation. Which targets count depends on
+their `state`, see below. Run `./gradlew kmpResourcesSync` afterwards to regenerate the XML.
+
+### Which targets are imported
+
+The import reads the `state` attribute of `<target>` and the `approved` attribute of `<trans-unit>` as the
+[XLIFF 1.2 specification](https://docs.oasis-open.org/xliff/v1.2/os/xliff-core.html#state) defines them. An empty
+`<target>` never deletes a translation, whatever its state. For a non-empty target:
+
+| `state` | Definition in the XLIFF 1.2 spec | Import |
+|---|---|---|
+| `new` | "Indicates that the item is new." | not imported, counted as untranslated |
+| `needs-translation` | "Indicates that the item needs to be translated." | not imported, counted as untranslated |
+| `needs-l10n` | "Indicates both text and non-textual information needs adaptation." | not imported, counted as untranslated |
+| `needs-review-translation` | "Indicates that only the text of the item needs to be reviewed." | imported, listed under *needs review* |
+| `needs-review-l10n` | "Indicates both text and non-textual information needs review." | imported, listed under *needs review* |
+| `needs-adaptation` | "Indicates only non-textual information needs adaptation." | imported, unless the target equals the source |
+| `needs-review-adaptation` | "Indicates only non-textual information needs review." | imported, unless the target equals the source |
+| `translated` | "Indicates that the item has been translated." | imported, also when the target equals the source |
+| `final` | "Indicates the terminating state." | imported, also when the target equals the source |
+| `signed-off` | "Indicates that changes are reviewed and approved." | imported, also when the target equals the source |
+| no `state`, or a custom `x-…` value | default "Undefined." | imported, unless the target equals the source |
+| `approved="yes"` on the `<trans-unit>`, any `state` | "Indicates whether a translation is final or has passed its final review." | imported, also when the target equals the source |
+
+*Target equals source* means the text of `<target>` is exactly the text of `<source>`. Tools fill untranslated units
+that way: Crowdin, for example, "fills untranslated strings with source text to avoid exporting empty files" unless
+the project is set to skip them ([Crowdin: Export](https://support.crowdin.com/project-settings/export/)). Such a
+target is listed under *target equals source* and not applied, so the source text never lands in the catalog as a
+translation and the entry keeps showing up as missing. If the texts really are the same (`OK`, a brand name), rerun
+with `--accept-identical`, or confirm the unit in the tool so it is exported as `translated`, `final` or with
+`approved="yes"`.
+
+The rules apply to every unit on its own, so to every plural form and every array item. A plural form that is not
+imported keeps its existing translation; an array item that is not imported is taken from the existing translation,
+and an array that then still misses items is reported as incomplete.
+
+Files written by `kmpResourcesExport` round-trip: existing translations are exported as `state="translated"` with
+`approved="yes"`, missing ones as an empty target with `state="needs-translation"`. When you edit a file by hand, set
+`state="translated"` on the targets you fill in, or remove the `state` attribute; a filled target that still says
+`needs-translation` is not imported.
 
 ## Crowdin
 
@@ -139,6 +181,13 @@ for f in l10n/*.xlf; do
   [ "$f" = l10n/en.xlf ] || ./gradlew kmpResourcesTranslationImport --file="$f" --apply
 done
 ```
+
+In the Crowdin project settings, turn on **Skip untranslated strings** under *Export*. By default Crowdin "fills
+untranslated strings with source text to avoid exporting empty files"; with the option, untranslated strings are left
+out of exported XLIFF files ([Crowdin: Export](https://support.crowdin.com/project-settings/export/)). The import
+guards against the default anyway: a target that equals its source is only applied when its state confirms it (see
+[Which targets are imported](#which-targets-are-imported)), and the report lists the others under *target equals
+source*.
 
 Re-export the source file whenever texts were added or changed (`./gradlew kmpResourcesExport --source-template
 --output=l10n`, then `crowdin upload sources`). If Crowdin writes a `target-language` that is not a catalog locale
