@@ -5,7 +5,7 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.indexing.FileBasedIndex
-import dev.robdoes.kmpresources.core.infrastructure.index.KMP_RESOURCE_USAGE_INDEX_NAME
+import dev.robdoes.kmpresources.index.KMP_RESOURCE_USAGE_INDEX_NAME
 import dev.robdoes.kmpresources.core.model.Catalog
 
 /**

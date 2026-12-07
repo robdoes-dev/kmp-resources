@@ -56,6 +56,21 @@ tasks.pluginUnderTestMetadata {
     pluginClasspath.from(embedded)
 }
 
+// The load test (KmpResourcesLoadTest, JUnit tag "load") takes minutes; it runs only in its own task.
+tasks.test {
+    useJUnitPlatform { excludeTags("load") }
+}
+
+val loadTest by tasks.registering(Test::class) {
+    description = "Runs the TestKit load test (300 modules, ~5,000 catalog entries) and prints its timings."
+    group = "verification"
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("load") }
+    testLogging { showStandardStreams = true }
+    shouldRunAfter(tasks.test)
+}
+
 gradlePlugin {
     website = "https://github.com/robdoes-dev/kmp-resources"
     vcsUrl = "https://github.com/robdoes-dev/kmp-resources"

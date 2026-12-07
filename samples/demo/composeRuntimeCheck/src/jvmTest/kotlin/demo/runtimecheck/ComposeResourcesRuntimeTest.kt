@@ -5,7 +5,10 @@ import demo.runtimecheck.res.Res
 import demo.runtimecheck.res.format_mixed
 import demo.runtimecheck.res.format_positional
 import demo.runtimecheck.res.greeting_language
+import demo.runtimecheck.res.greeting_numeric_region
 import demo.runtimecheck.res.greeting_region
+import demo.runtimecheck.res.greeting_script
+import demo.runtimecheck.res.greeting_script_region
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -55,6 +58,41 @@ class ComposeResourcesRuntimeTest {
     fun deDeUsesRegionFolder() {
         // Control for the test above: the de-rDE text is there and is picked for an exact match.
         assertEquals("Hallo", resolve("de-DE", Res.string.greeting_region))
+    }
+
+    // Script and numeric region folders use the BCP 47 form `values-b+…`, read by Compose 1.12+
+    // (https://github.com/JetBrains/compose-multiplatform/pull/5582, issue #4571).
+
+    @Test
+    fun zhHantTwUsesFullTagFolder() {
+        assertEquals("臺灣", resolve("zh-Hant-TW", Res.string.greeting_script_region))
+    }
+
+    @Test
+    fun zhHantTwFallsBackToScriptFolder() {
+        // No values-b+zh+Hant+TW text for this key: the region-less values-b+zh+Hant is used.
+        assertEquals("繁體", resolve("zh-Hant-TW", Res.string.greeting_script))
+        assertEquals("繁體", resolve("zh-Hant-HK", Res.string.greeting_script))
+    }
+
+    @Test
+    fun zhHantHkDoesNotUseFolderOfAnotherRegion() {
+        // Only values-b+zh+Hant+TW has this key: zh-Hant-HK shows the default text (region-without-base-language).
+        assertEquals("Hello", resolve("zh-Hant-HK", Res.string.greeting_script_region))
+    }
+
+    @Test
+    fun scriptsAreNotCrossed() {
+        assertEquals("简体", resolve("zh-Hans-CN", Res.string.greeting_script))
+        // Only a Traditional Chinese text exists for this key: a Simplified Chinese device gets the default text.
+        assertEquals("Hello", resolve("zh-Hans-CN", Res.string.greeting_script_region))
+    }
+
+    @Test
+    fun numericRegionFolderResolves() {
+        assertEquals("Hola", resolve("es-419", Res.string.greeting_numeric_region))
+        // 419 (Latin America) is matched literally; es-MX is not treated as part of it.
+        assertEquals("Hello", resolve("es-MX", Res.string.greeting_numeric_region))
     }
 
     @Test

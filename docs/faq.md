@@ -65,11 +65,12 @@ It is designed for the configuration cache and Isolated Projects and requires Gr
 
 Yes, but decide which side is the master of the texts:
 
-- **Catalog as master:** keys, modules and default texts are maintained in KMP Resources; translators work on the
-  per-locale catalog files (`layout: split` gives one file per language), which you exchange with the platform.
-- **Platform as master:** then the platform writes translations, and the catalog must be updated from it. A direct
-  synchronization with hosted string services is an idea for the [future](roadmap.md); today this needs your own
-  tooling.
+- **Catalog as master (recommended):** keys, modules and default texts are maintained in KMP Resources.
+  `./gradlew kmpResourcesExport` writes XLIFF 1.2 files for translators or the platform, and
+  `./gradlew kmpResourcesTranslationImport` reads the translations back – with a dry run, a report and a backup. See
+  [Translation platforms (XLIFF)](translation.md), including a Crowdin recipe.
+- **Platform as master:** the platform owns keys and texts, and KMP Resources only adds little. A live
+  synchronization with hosted string services (API instead of files) is an idea for the [future](roadmap.md).
 
 Do not let a platform write directly into generated XML files – those changes would be detected as manual edits.
 

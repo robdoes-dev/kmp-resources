@@ -1,16 +1,18 @@
 package dev.robdoes.kmpresources.gradle.tasks
 
+import dev.robdoes.kmpresources.core.generate.ComposeVersions
+import dev.robdoes.kmpresources.core.generate.ModuleSync
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
-import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
-import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.CatalogService
 import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.internal.format
 import dev.robdoes.kmpresources.gradle.internal.moduleProblems
+import dev.robdoes.kmpresources.gradle.internal.moduleXmlFiles
 import dev.robdoes.kmpresources.gradle.internal.unsupportedLocaleMessage
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -40,6 +42,10 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     @get:Internal
     public abstract val catalogFile: RegularFileProperty
 
+    /** Shared service that parses and validates the catalog once per build. */
+    @get:Internal
+    public abstract val catalogService: Property<CatalogService>
+
     /** Gradle path of this module, e.g. `:feature:timer`. */
     @get:Input
     public abstract val modulePath: Property<String>
@@ -57,6 +63,14 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     @get:Input
     public abstract val kmpAndroidLibrary: Property<Boolean>
 
+    /**
+     * Version of the module's Compose Multiplatform Gradle plugin, if applied and detectable. Below 1.12.0, locales
+     * that need a BCP 47 `values-b+…` folder are skipped; absent means "assume current Compose".
+     */
+    @get:Input
+    @get:Optional
+    public abstract val composeVersion: Property<String>
+
     /** Overwrite generated files that were edited by hand (`-PkmpResources.overwriteModified=true`). */
     @get:Input
     public abstract val overwriteModified: Property<Boolean>
@@ -72,32 +86,39 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     @TaskAction
     public fun generate() {
         val module = ModulePath.parse(modulePath.get())
-        val catalogFiles = CatalogFiles(catalogFile.get().asFile)
-        if (!catalogFiles.exists()) {
-            logger.info("KMP Resources: no catalog at {}, nothing to generate for {}", catalogFiles.baseFile, module)
+        val baseFile = catalogFile.get().asFile
+        val loaded = catalogService.get().load(baseFile) ?: run {
+            logger.info("KMP Resources: no catalog at {}, nothing to generate for {}", baseFile, module)
             return
         }
-        val catalog = when (val result = catalogFiles.parse()) {
-            is CatalogParseResult.Success -> result.catalog
-            is CatalogParseResult.Failure -> throw GradleException(
-                "KMP Resources: the catalog ${catalogFiles.baseFile.path} cannot be read; nothing was generated for $module. " +
-                    "Fix these problems:\n" + result.problems.joinToString("\n") { "  $it" },
-            )
+        val catalogFiles = loaded.files
+        val catalog = loaded.catalog ?: throw GradleException(
+            "KMP Resources: the catalog ${catalogFiles.baseFile.path} cannot be read; nothing was generated for $module. " +
+                "Fix these problems:\n" + loaded.readProblems.joinToString("\n") { "  $it" },
+        )
+        val referenced = module in catalog.modules
+        val moduleDirectory = moduleDir.get().asFile
+        val resourcePlatform = platform.orNull ?: PlatformDetection.fromDisk(moduleDirectory) ?: run {
+            if (referenced) {
+                logger.warn(
+                    "KMP Resources: {} is referenced by the catalog but uses neither Compose Multiplatform resources nor Android resources; skipped",
+                    module,
+                )
+            } else {
+                logger.info("KMP Resources: {} is not referenced by the catalog", module)
+            }
+            return
         }
-        if (module !in catalog.modules) {
+        val ignore = IgnoreSupport(rootDir.get().asFile)
+        // A module whose last entry left the catalog still runs with an empty plan, so its generated files are deleted
+        // like any other output the catalog no longer produces (docs/gradle/generation.md, "Which file is written").
+        // Modules without generated files are left alone.
+        if (!referenced && !ModuleSync.hasGeneratedFiles(moduleXmlFiles(moduleDirectory, resourcePlatform, ignore))) {
             logger.info("KMP Resources: {} is not referenced by the catalog", module)
             return
         }
-        val moduleDirectory = moduleDir.get().asFile
-        val resourcePlatform = platform.orNull ?: PlatformDetection.fromDisk(moduleDirectory) ?: run {
-            logger.warn(
-                "KMP Resources: {} is referenced by the catalog but uses neither Compose Multiplatform resources nor Android resources; skipped",
-                module,
-            )
-            return
-        }
 
-        val errors = moduleProblems(catalog, module, catalogFiles.layout, catalogFiles.fileNames)
+        val errors = moduleProblems(loaded.validation, module)
             .filter { it.severity == CatalogProblem.Severity.ERROR }
         if (errors.isNotEmpty()) {
             logger.warn(
@@ -107,7 +128,13 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             return
         }
 
-        val plan = ResourceGenerator.plan(catalog, module, resourcePlatform, PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform, kmpAndroidLibrary.get()))
+        val version = composeVersion.orNull
+        val plan = ResourceGenerator.plan(
+            catalog, module, resourcePlatform,
+            PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform, kmpAndroidLibrary.get()),
+            // Unknown version: assume a current Compose (docs/catalog/format.md, Locales).
+            composeSupportsScripts = ComposeVersions.supportsBcpFolders(version) ?: true,
+        )
         val backupDir = backupRoot.get().asFile.resolve(LocalDateTime.now().format(BACKUP_TIMESTAMP))
         val report = ModuleWriter(
             moduleDir = moduleDirectory,
@@ -116,14 +143,14 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             defaultFileName = catalog.settings.defaultFileName,
             backupDir = backupDir,
             overwriteModified = overwriteModified.get(),
-            ignore = IgnoreSupport(rootDir.get().asFile),
+            ignore = ignore,
         ).apply(plan)
 
         report.written.forEach { logger.lifecycle("KMP Resources: wrote {}{}", module.pathPrefix(), it) }
         report.deleted.forEach { logger.lifecycle("KMP Resources: deleted {}{} (no longer in the catalog)", module.pathPrefix(), it) }
         report.skipped.forEach { logger.warn("KMP Resources: {} skipped: {}", module, it) }
         if (report.hasChanges) logger.lifecycle("KMP Resources: backups of replaced files are in {}", backupDir)
-        plan.unsupportedLocales.forEach { logger.warn("KMP Resources: {}: {}", module, unsupportedLocaleMessage(it, resourcePlatform)) }
+        plan.unsupportedLocales.forEach { logger.warn("KMP Resources: {}: {}", module, unsupportedLocaleMessage(it, resourcePlatform, version)) }
     }
 
     private fun ModulePath.pathPrefix(): String = if (value == ":") "" else "$value/"

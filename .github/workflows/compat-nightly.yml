@@ -1,0 +1,54 @@
+name: Compatibility (nightly)
+# Builds tools/compat/project with the Gradle plugin of this commit against several Gradle / AGP / Kotlin /
+# Compose Multiplatform combinations: kmpResourcesSync, kmpResourcesCheck, assembleDebug of an Android app (real
+# AGP/AAPT2 compiles and links the generated XML) and the compile of a Compose Multiplatform module, all with the
+# configuration cache. See tools/compat/run_project.py and docs/compatibility.md.
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: compat-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    name: Gradle ${{ matrix.gradle }} / AGP ${{ matrix.agp }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Oldest supported: Gradle 8.8 is the plugin's minimum, AGP 8.5 its minimum AGP.
+          - { gradle: '8.8', agp: '8.5.2', kotlin: '2.0.21', cmp: '1.7.3', sdk: '34' }
+          # Newest Gradle 8.x with the newest AGP 8.x.
+          - { gradle: '8.14.8', agp: '8.13.2', kotlin: '2.2.21', cmp: '1.9.3', sdk: '36' }
+          # First Gradle 9 (AGP 9 needs Gradle 9.1+, so AGP 8.13 here).
+          - { gradle: '9.0.0', agp: '8.13.2', kotlin: '2.2.21', cmp: '1.9.3', sdk: '36' }
+          # Newest Gradle release, resolved at run time from services.gradle.org, with the newest AGP 9.
+          - { gradle: 'latest', agp: '9.5.3', kotlin: '2.4.21', cmp: '1.13.0', sdk: '37' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: 21 }
+      # Default cache mode: written on the default branch (where scheduled runs happen), read elsewhere.
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Publish the plugin of this commit to mavenLocal
+        run: ./gradlew :core:publishToMavenLocal :gradle-plugin:publishToMavenLocal --console=plain
+      - name: Build the compatibility project
+        run: >
+          python3 tools/compat/run_project.py
+          --gradle '${{ matrix.gradle }}' --agp '${{ matrix.agp }}' --kotlin '${{ matrix.kotlin }}'
+          --cmp '${{ matrix.cmp }}' --compile-sdk '${{ matrix.sdk }}' --name 'gradle-${{ matrix.gradle }}'
+      - name: Upload log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-gradle-${{ matrix.gradle }}
+          path: build/compat-project/*.log
+          if-no-files-found: ignore

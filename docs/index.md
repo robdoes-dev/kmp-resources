@@ -48,6 +48,10 @@ Compose Multiplatform resources or Android resources – it builds on them.
     verified import that only applies when regenerating reproduces every original file. Files are backed up before
     they are replaced, and generated files that were edited by hand are never overwritten silently.
 
+**Works with translators and platforms**
+:   Export the catalog as XLIFF 1.2 for Crowdin, Lokalise, Phrase, Weblate or an agency, and import the translations
+    back with a dry run and a report ([Translation platforms](translation.md)).
+
 **Coexists with other tools**
 :   Resource files written by other tools can be excluded with a `.kmpresourcesignore` file
     ([Ignoring files](ignore-files.md)).

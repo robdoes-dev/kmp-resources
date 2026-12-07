@@ -10,7 +10,7 @@ import com.intellij.ui.EditorNotificationProvider
 import com.intellij.ui.EditorNotifications
 import dev.robdoes.kmpresources.catalog.CatalogNavigation
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import java.util.function.Function
 import javax.swing.JComponent
 

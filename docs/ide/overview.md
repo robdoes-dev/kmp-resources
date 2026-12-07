@@ -33,9 +33,23 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
 - The catalog is reloaded when a catalog file, `.kmpresourcesignore` or an ignored resource file changes – on disk or
   in an open editor, including unsaved changes. Reloading is debounced and runs in the background; unrelated code
   changes never trigger it.
-- After every change made in the IDE, the affected modules are regenerated in the background with
-  `kmpResourcesSync -Pmod=…` (can be turned off in the settings). The task shows up in the Gradle tool window like any
-  other task.
+- After every change made in the IDE, the IDE writes the generated XML of the affected modules itself, in the same
+  undoable step as the catalog (can be turned off in the settings). It uses the same generator and the same safety
+  rules as the Gradle plugin: only files with the KMP Resources marker are written, and a generated file edited by
+  hand is left alone and reported in a notification. No Gradle run is needed for that, so the configuration cache
+  stays valid.
+- Gradle is only started when the IDE cannot do the work itself:
+    - a **Gradle project sync** when the names of a Compose Multiplatform module change (new, renamed or removed
+      entries). The Compose plugin regenerates its `Res.*` accessors during the IDE sync. Changed texts need no sync.
+      Android `R` fields follow without Gradle.
+    - `kmpResourcesSync -Pmod=…` for modules the IDE cannot generate: a module without any generated file yet (for
+      example the first entry of a new module) or a module whose directory the IDE does not know. Whether a module
+      uses Compose or Android resources depends on the Gradle plugins it applies, which the IDE does not see. The IDE
+      therefore takes platform and source set from the generated files that already exist.
+    - the first BCP 47 folder (`values-b+zh+Hant`, …) of a Compose Multiplatform module. Compose reads these folders
+      only since 1.12, and the IDE does not see the module's Compose version, so it writes them only into a module
+      that already has one and otherwise lists the locale as skipped. `kmpResourcesSync` knows the version and
+      creates the folder for Compose 1.12+.
 - **Sync KMP Resources** in the toolbar regenerates all modules (`kmpResourcesSync`).
 
 ## Without a catalog

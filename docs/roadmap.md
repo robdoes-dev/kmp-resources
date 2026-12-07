@@ -11,9 +11,10 @@ date – follow the [issues](https://github.com/robdoes-dev/kmp-resources/issues
 
 - Rename support for Java sources (`R.string.*` in `.java` files).
 - Markup (`<b>`, `<xliff:g>`) in texts.
-- Modules with strings in both `composeResources` and `res`.
+- Modules with strings in both `composeResources` and `res` (the import blocks them today).
 - Compatibility runs for older IDE versions and with Gradle on Java 17.
 
 ## Ideas (out of scope for now)
 
-- **Sync with hosted strings** – connect the catalog with translation platforms or hosted string services.
+- **Live sync with hosted strings** – connect the catalog to translation platforms through their API instead of
+  exchanging [XLIFF files](translation.md).

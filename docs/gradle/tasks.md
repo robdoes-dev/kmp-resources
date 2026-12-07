@@ -39,6 +39,8 @@ These tasks exist on the root project, i.e. `./gradlew <task>`.
 | `kmpResourcesSync` | Regenerates the string resources and Compose accessors of all modules, or of the modules given with `-Pmod=…`. Depends on `syncKmpResources` of each module. |
 | `kmpResourcesCheck` | Checks the catalog and all modules and prints **one** report, grouped by module, with catalog-wide hints listed once. Fails at the end if any error was found. Prints a hint and succeeds when there is no catalog. |
 | `kmpResourcesImport` | Imports existing `strings.xml` files into a new catalog. Dry run unless `--apply`. See [Importing existing XML](import.md). |
+| `kmpResourcesExport` | Exports translations as XLIFF 1.2 files for translation platforms and agencies. See [Translation platforms](../translation.md). |
+| `kmpResourcesTranslationImport` | Imports translations from an XLIFF 1.2 file. Dry run unless `--apply`. See [Translation platforms](../translation.md#import). |
 | `kmpResourcesSplit` | Rewrites the catalog with one file per locale and sets `layout: split`. |
 | `kmpResourcesMerge` | Rewrites the catalog into the base file and sets `layout: inline`. |
 
@@ -82,7 +84,7 @@ Example output:
 
 ```text
 Catalog:
-  warning: The catalog has 812 keys and 3 locales; consider 'layout: split' or 'layout: auto' in its settings
+  warning: The catalog has 812 keys and 3 locales (split threshold: at most 500 keys and 4 locales per file); one file per locale is recommended. Run './gradlew kmpResourcesSplit' to split it
 :feature:auth:
   error [:feature:auth/login_hint]: ':feature:auth/login_hint' (de-DE) uses different format arguments than 'en-US': missing argument(s) #1
   warning [generic_save]: 'generic_save' is not translated to 'fr-FR' (the default value is used)
@@ -112,3 +114,9 @@ and Isolated Projects, and requires **Gradle 8.8** or newer.
 
 The generate, check, import and layout tasks write into source directories and are therefore marked as untracked;
 they are cheap no-ops when nothing changed.
+
+The catalog is parsed and validated once per build, not once per module: a shared build service
+(`kmpResourcesCatalog`) reads it for the first task that needs it and hands the result to the generate and check tasks
+of all modules. The tasks still run in every build, also when the configuration cache is reused, and the service
+compares the content of the catalog files on every request, so an edited catalog is always picked up. `--info`
+logs one line `KMP Resources: parsed and validated …` per parse.

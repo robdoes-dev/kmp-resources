@@ -1,4 +1,5 @@
 import org.jetbrains.changelog.Changelog
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
@@ -15,6 +16,13 @@ kotlin {
         // Inherited interface methods (e.g. ToolWindowFactory) are called as JVM default methods instead of through
         // compatibility bridges in our classes; the bridges call deprecated platform methods and the verifier reports them.
         jvmDefault.set(org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY)
+        // IntelliJ 2026.3 is compiled with Kotlin 2.4, whose metadata the Kotlin 2.2 compiler of this build rejects. The
+        // released plugin is compiled against platformVersion (2025.3); only the test run against the newest IDE (CI job
+        // "IDE tests (IntelliJ 2026.3)", -PplatformVersion=2026.3.x) compiles against 2026.3 and skips the check.
+        val (year, release) = providers.gradleProperty("platformVersion").get().split('.').map(String::toInt)
+        if (year > 2026 || (year == 2026 && release >= 3)) {
+            freeCompilerArgs.add("-Xskip-metadata-version-check")
+        }
     }
 }
 
@@ -90,8 +98,21 @@ intellijPlatform {
     }
 
     pluginVerification {
+        // Plugin Verifier 1.411 cannot resolve the alias com.intellij.modules.xml in IntelliJ IDEA 2026.3: it reports
+        // it as missing even for the IDE's own content module intellij.spellchecker.xml, although product-info.json
+        // lists it and the bundled plugin com.intellij.xml declares it. It then reports our use of the XML PSI
+        // (com.intellij.psi.xml.*, XmlElementVisitor, XmlFileType) as unresolved. The platform itself resolves the
+        // alias (the ide-plugin tests pass against 2026.3.1), so only these XML class problems are ignored here;
+        // remove the file once a verifier release resolves the alias.
+        ignoredProblemsFile = layout.projectDirectory.file("verifier-ignored-problems.txt")
         ides {
+            // recommended() follows new release lines automatically; the pinned list (pluginVerifierIdes in
+            // gradle.properties) guarantees the oldest supported line and the newest release of every later line,
+            // see docs/compatibility.md. Bump it when a new patch release comes out.
             recommended()
+            providers.gradleProperty("pluginVerifierIdes").get().split(',').map(String::trim).forEach { version ->
+                create(IntelliJPlatformType.IntellijIdea, version)
+            }
         }
     }
 }

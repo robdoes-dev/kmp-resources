@@ -1,0 +1,158 @@
+# Translation platforms and agencies (XLIFF)
+
+`kmpResourcesExport` writes the catalog as XLIFF 1.2 files, and `kmpResourcesTranslationImport` reads the translated
+files back into the catalog. XLIFF 1.2 is the version that Crowdin, Lokalise, Phrase, Weblate, memoQ and Trados all
+read and write. CI checks the format against [translate-toolkit](https://github.com/translate/translate) 3.21.2, the
+library behind Weblate and Pootle: it must read every unit, plural group, note and `translate="no"`, and the files it
+writes must import unchanged.
+
+Existing translations are exported with `approved="yes"`, so tools do not show them as fuzzy. Use the XLIFF files
+directly: converting them to gettext PO and back (`xliff2po` / `po2xliff`) is not supported, because those converters
+merge plural forms with the same source text and drop the ids the import needs.
+
+```bash
+./gradlew kmpResourcesExport --locale=de                               # → build/kmpResources/xliff/de.xlf
+./gradlew kmpResourcesTranslationImport --file=de.xlf                  # dry run: report only
+./gradlew kmpResourcesTranslationImport --file=de.xlf --apply          # write the catalog
+```
+
+## Export
+
+| Option | Description |
+|---|---|
+| `--locale=<tag>` | Locale to export. Repeat it (or separate with commas) for several. Default: every locale except the default locale. |
+| `--output=<path>` | Output directory, or the `.xlf` file if exactly one file is written. Relative paths start at the root project. Default: `build/kmpResources/xliff/`. |
+| `--untranslated-only` | Only entries that still need work: no translation, a plural without a form the language needs, or an array with fewer items than the default locale. |
+| `--source-template` | Also write `<default locale>.xlf` with the source texts and no `target-language`, for tools that want a source file (see [Crowdin](#crowdin)). |
+
+Every file is one `<file>` with `source-language` = the catalog's default locale and `target-language` = the exported
+locale. The export only reads the catalog.
+
+### What the file looks like
+
+```xml
+<trans-unit id=":feature:auth/greeting" resname=":feature:auth/greeting" xml:space="preserve">
+  <source>Hello %1$s</source>
+  <target state="needs-translation"></target>
+  <note>Shown after login</note>
+</trans-unit>
+<group id="items" resname="items" restype="x-gettext-plurals">
+  <trans-unit id="items[one]" resname="items[one]" xml:space="preserve">
+    <source>%1$d item</source>
+    <target state="translated">%1$d Element</target>
+  </trans-unit>
+  <trans-unit id="items[other]" resname="items[other]" xml:space="preserve">
+    <source>%1$d items</source>
+    <target state="needs-translation"></target>
+  </trans-unit>
+</group>
+```
+
+| Catalog | XLIFF |
+|---|---|
+| Entry id | `id` and `resname` of the unit. XLIFF 1.2 defines both as free text, so module-qualified ids such as `:feature:auth/save` are used as they are. |
+| Default-locale text | `<source>` |
+| Existing translation | `<target state="translated">` |
+| No translation yet | empty `<target state="needs-translation">`. Weblate treats a `<target>` without `state` as translated, so the state is always set. |
+| `context` | `<note>` on every unit of the entry |
+| `translatable: false` | the unit is exported with `translate="no"` and without `<target>`, so translators see it but are not asked to translate it |
+| Plural | `<group restype="x-gettext-plurals">` with one unit per CLDR category, id `<entry>[<category>]` |
+| Array | a group with one unit per item, id `<entry>[<index>]` |
+
+**Plurals.** The group follows the [OASIS XLIFF 1.2 Representation Guide for Gettext
+PO](https://docs.oasis-open.org/xliff/v1.2/xliff-profile-po/xliff-profile-po-1.2.html), which Crowdin
+([XLIFF format page](https://store.crowdin.com/xliff), "Supports pluralization") and
+[Weblate](https://docs.weblate.org/en/latest/formats/xliff.html) read as plurals. The guide numbers the forms
+(`1[0]`, `1[1]`); KMP Resources writes the CLDR keyword instead (`items[one]`), so the id does not depend on a
+language's plural formula. The export contains the categories the target language uses (Polish: `one`, `few`,
+`many`, `other`) plus any form the translation already has. A category the default language does not have gets the
+default `other` text as source, like the guide uses `msgid_plural` for extra forms. On import, numeric suffixes
+(`items[0]`) are accepted too and mapped to the target language's categories in CLDR order.
+
+**Placeholders and markup stay plain text.** `%1$s`, `%%`, `<b>` and newlines are written as escaped text, not as
+`<x/>` or `<ph>` elements, so the text a translator returns is exactly the text that lands in the catalog. Highlighting
+placeholders is left to the tool's own placeholder detection. If a tool wraps placeholders in
+`<ph>`, `<bpt>`/`<ept>`, `<it>`, `<g>` or `<mrk>`, the import takes their text content (the original code). A target
+that contains `<x/>`, `<bx/>` or `<ex/>` cannot be turned back into text; that entry is reported and skipped.
+
+## Import
+
+| Option | Description |
+|---|---|
+| `--file=<path>` | **Required.** The XLIFF 1.2 file. Relative paths start at the root project. |
+| `--apply` | Write the catalog. Without it, only the report is printed and written to `build/kmpResources/translation-import-report.md`. |
+| `--add-locale` | Add the file's locale to the catalog if it is not declared yet. Without it, an unknown locale stops the import. |
+| `--locale=<tag>` | Use this locale instead of the file's `target-language`, e.g. when the tool writes `de` and the catalog uses `de-DE`. |
+
+Units are matched by `resname`, or by `id` if there is no `resname` (as Weblate does), so files that a tool rebuilt
+with its own ids still match. The report lists:
+
+- **new**, **changed** and **unchanged** translations;
+- **unknown ids** – units that match no entry; ignored;
+- **source text changed since the export** – the `<source>` differs from the current default-locale text. The
+  translation was made for the old text, so it is *not* applied. Export again and let the translator check it;
+- **format arguments** that differ from the default locale (the same check as
+  [`format-argument-mismatch`](catalog/validation.md)); not applied;
+- entries with `translatable: false`, arrays whose items are not all translated, and units with unsupported inline
+  codes; not applied.
+
+With `--apply`, everything else is written to the catalog in the layout it is stored in (a split catalog stays split;
+a new locale gets its own `kmp-resources.<locale>.yml`). The catalog files are backed up to
+`build/kmpResources/backup/translation-import-<timestamp>/` first. The import never changes ids, metadata or the
+default locale, and an empty `<target>` never deletes a translation. Plural forms missing in the file are kept from the
+catalog; array items missing in the file are taken from the existing translation. The `state` attribute is not used:
+every non-empty target counts. Run `./gradlew kmpResourcesSync` afterwards to regenerate the XML.
+
+## Crowdin
+
+Export a source file and the existing translations into a directory under version control:
+
+```bash
+./gradlew kmpResourcesExport --source-template --output=l10n
+# l10n/en.xlf (source), l10n/de.xlf, l10n/fr.xlf, …
+```
+
+`crowdin.yml` in the root project:
+
+```yaml
+project_id_env: CROWDIN_PROJECT_ID
+api_token_env: CROWDIN_PERSONAL_TOKEN
+preserve_hierarchy: true
+files:
+  - source: /l10n/en.xlf
+    translation: /l10n/%two_letters_code%.xlf
+    # Map Crowdin's language codes to the catalog's locales where they differ:
+    languages_mapping:
+      two_letters_code:
+        pt-BR: pt-BR
+        zh-TW: zh-Hant
+```
+
+Then, with the [Crowdin CLI](https://crowdin.github.io/crowdin-cli/):
+
+```bash
+crowdin upload sources                  # l10n/en.xlf
+crowdin upload translations             # existing translations, once
+# … translators work in Crowdin …
+crowdin download
+for f in l10n/*.xlf; do
+  [ "$f" = l10n/en.xlf ] || ./gradlew kmpResourcesTranslationImport --file="$f" --apply
+done
+```
+
+Re-export the source file whenever texts were added or changed (`./gradlew kmpResourcesExport --source-template
+--output=l10n`, then `crowdin upload sources`). If Crowdin writes a `target-language` that is not a catalog locale
+(`pt` for `pt-BR`), fix it in `languages_mapping` or pass `--locale=pt-BR` to the import.
+
+## Agencies and other tools
+
+1. `./gradlew kmpResourcesExport --locale=fr --untranslated-only --output=handoff/fr.xlf` and send the file.
+   `--untranslated-only` keeps the order small; leave it out for a full review.
+2. The agency translates it in memoQ, Trados, Phrase, Lokalise or similar and returns the XLIFF 1.2 file. Ask them to
+   keep the `id`/`resname` attributes and not to edit `<source>`.
+3. `./gradlew kmpResourcesTranslationImport --file=handoff/fr.xlf` and read the report. Texts that changed in the
+   meantime are listed under *Source text changed since the export*.
+4. `./gradlew kmpResourcesTranslationImport --file=handoff/fr.xlf --apply`, then `./gradlew kmpResourcesSync`.
+
+For a language the catalog does not have yet, add `--add-locale` in step 4 (or add the locale to `locales:` first and
+export it, so the agency gets a file with every unit).

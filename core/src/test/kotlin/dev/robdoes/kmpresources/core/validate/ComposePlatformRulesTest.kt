@@ -16,8 +16,9 @@ import kotlin.test.assertTrue
 
 /**
  * Pins validator rules that follow from how Compose Multiplatform resolves strings at runtime, as opposed to
- * Android. The assertions are code-agnostic on purpose: they only require "some problem for this entry" (or "some
- * warning naming this locale") so the concrete problem codes stay an implementation choice.
+ * Android: the rows `compose-unsupported-placeholder` and `region-without-base-language` of docs/catalog/validation.md
+ * ("Catalog problems"). The placeholder tests require exactly the documented code as a warning, so an unrelated
+ * problem for the same entry cannot make them pass.
  */
 class ComposePlatformRulesTest {
 
@@ -49,6 +50,10 @@ class ComposePlatformRulesTest {
 
     private fun List<CatalogProblem>.forKey(key: String) = filter { it.key == key }
 
+    /** The documented `compose-unsupported-placeholder` warnings (validation.md:44) for [key]. */
+    private fun List<CatalogProblem>.placeholderWarnings(key: String) =
+        forKey(key).filter { it.code == "compose-unsupported-placeholder" && it.severity == Severity.WARNING }
+
     // ---------------------------------------------------------------------------------------------------------
     // Placeholders
     // ---------------------------------------------------------------------------------------------------------
@@ -70,9 +75,10 @@ class ComposePlatformRulesTest {
         composeUnsupported.forEachIndexed { index, value ->
             val key = "entry_$index"
             val problems = validator.validate(catalog(text(key, value, compose)), composeOnly)
-            assertTrue(
-                problems.forKey(key).any { it.severity == Severity.WARNING || it.severity == Severity.ERROR },
-                "expected a problem for '$value' in a Compose module, got $problems",
+            assertEquals(
+                1,
+                problems.placeholderWarnings(key).size,
+                "expected one compose-unsupported-placeholder warning for '$value' in a Compose module, got $problems",
             )
         }
     }
@@ -104,7 +110,7 @@ class ComposePlatformRulesTest {
     fun `plurals in a compose module follow the placeholder rule`() {
         // F1 applied to plurals (rule 3): plural texts go through the same replaceWithArgs.
         val bad = validator.validate(catalog(plural("days", "%d day", "%d days", compose)), composeOnly)
-        assertTrue(bad.forKey("days").any { it.severity == Severity.WARNING || it.severity == Severity.ERROR }, bad.toString())
+        assertEquals(1, bad.placeholderWarnings("days").size, bad.toString())
 
         val good = validator.validate(catalog(plural("days", "%1\$d day", "%1\$d days", compose)), composeOnly)
         assertEquals(emptyList(), good)
@@ -117,7 +123,7 @@ class ComposePlatformRulesTest {
     fun `string arrays in a compose module follow the placeholder rule`() {
         // F1 applied to string arrays (rule 3).
         val bad = validator.validate(catalog(array("sizes", listOf("%.1f MB", "%1\$s GB"), compose)), composeOnly)
-        assertTrue(bad.forKey("sizes").any { it.severity == Severity.WARNING || it.severity == Severity.ERROR }, bad.toString())
+        assertEquals(1, bad.placeholderWarnings("sizes").size, bad.toString())
 
         val good = validator.validate(catalog(array("sizes", listOf("%1\$s MB", "%1\$d GB"), compose)), composeOnly)
         assertEquals(emptyList(), good)
@@ -134,7 +140,7 @@ class ComposePlatformRulesTest {
             listOf(enUs, de).associateWith { ResourceValue.Text("%d items") },
         )
         val problems = validator.validate(catalog(shared), bothPlatforms)
-        assertTrue(problems.forKey("count").any { it.severity == Severity.WARNING || it.severity == Severity.ERROR }, problems.toString())
+        assertEquals(1, problems.placeholderWarnings("count").size, problems.toString())
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -148,7 +154,7 @@ class ComposePlatformRulesTest {
         val locales = listOf(enUs, deDe)
         val problems = validator.validate(catalog(text("save", "Save", compose, locales), locales = locales), composeOnly)
         assertTrue(
-            problems.any { it.severity == Severity.WARNING && "de-DE" in it.message },
+            problems.any { it.code == "region-without-base-language" && it.severity == Severity.WARNING && "de-DE" in it.message },
             "expected a warning mentioning de-DE, got $problems",
         )
     }
@@ -177,5 +183,25 @@ class ComposePlatformRulesTest {
         val problems = validator.validate(catalog(text("save", "Save", compose, locales), locales = locales), composeOnly)
         assertEquals(emptyList(), problems)
         assertTrue(problems.none { "en-US" in it.message })
+    }
+
+    @Test
+    fun `a region of the default locale's language is not reported`() {
+        // validation.md:45 region-without-base-language: "Not reported for the default locale's language." With
+        // en-US as default, en-GB has no plain en, but the unqualified default values are English already, so
+        // en-AU falls back to English texts anyway.
+        val enGb = LocaleTag.parse("en-GB")
+        val locales = listOf(enUs, enGb, de)
+        val problems = validator.validate(catalog(text("save", "Save", compose, locales), locales = locales), composeOnly)
+        assertEquals(emptyList(), problems.filter { it.code == "region-without-base-language" }, problems.toString())
+
+        // Counter-check: the same catalog with de-DE instead of de is reported, so the rule is active here.
+        val withRegion = listOf(enUs, enGb, deDe)
+        val reported = validator.validate(catalog(text("save", "Save", compose, withRegion), locales = withRegion), composeOnly)
+        assertEquals(
+            listOf(true),
+            reported.filter { it.code == "region-without-base-language" }.map { "de-DE" in it.message && "en-GB" !in it.message },
+            reported.toString(),
+        )
     }
 }

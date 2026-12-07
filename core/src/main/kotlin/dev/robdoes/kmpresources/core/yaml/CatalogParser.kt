@@ -22,6 +22,7 @@ import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
+import org.snakeyaml.engine.v2.schema.CoreSchema
 
 /**
  * Reads the catalog from its base file and optional locale files.
@@ -396,6 +397,8 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 .setLabel(source.fileName)
                 .setAllowRecursiveKeys(false)
                 .setMaxAliasesForCollections(0)
+                // YAML 1.2 core schema: a plain `~`, `null`, `Null` or `NULL` is null; quoted, it stays text.
+                .setSchema(CoreSchema())
                 .build(),
         ).composeString(source.text).orElse(null)
     } catch (e: MarkedYamlEngineException) {

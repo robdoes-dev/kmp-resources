@@ -8,7 +8,7 @@ import com.intellij.ui.CollectionComboBoxModel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import dev.robdoes.kmpresources.catalog.ui.textListRenderer
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import java.awt.event.KeyAdapter

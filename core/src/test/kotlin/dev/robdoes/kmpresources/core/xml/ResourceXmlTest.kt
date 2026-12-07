@@ -110,8 +110,13 @@ class ResourceXmlTest {
         fun folder(platform: ResourcePlatform, tag: String) = platform.valuesFolder(LocaleTag.parse(tag), isDefault = false)
         assertEquals("values-de", folder(ResourcePlatform.COMPOSE, "de"))
         assertEquals("values-de-rDE", folder(ResourcePlatform.COMPOSE, "de-DE"))
-        assertNull(folder(ResourcePlatform.COMPOSE, "zh-Hant-TW"))
-        assertNull(folder(ResourcePlatform.COMPOSE, "es-419"))
+        // Compose 1.12+ reads the BCP 47 form (GeneratedResClassSpec.kt, PR JetBrains/compose-multiplatform#5582).
+        assertEquals("values-b+zh+Hant+TW", folder(ResourcePlatform.COMPOSE, "zh-Hant-TW"))
+        assertEquals("values-b+zh+Hant", folder(ResourcePlatform.COMPOSE, "zh-Hant"))
+        assertEquals("values-b+sr+Latn", folder(ResourcePlatform.COMPOSE, "sr-Latn"))
+        assertEquals("values-b+es+419", folder(ResourcePlatform.COMPOSE, "es-419"))
+        // Compose accepts only two- or three-letter language subtags.
+        assertNull(folder(ResourcePlatform.COMPOSE, "abcde"))
         assertEquals("values-de-rDE", folder(ResourcePlatform.ANDROID, "de-DE"))
         assertEquals("values-b+zh+Hant+TW", folder(ResourcePlatform.ANDROID, "zh-Hant-TW"))
         assertEquals("values-b+es+419", folder(ResourcePlatform.ANDROID, "es-419"))
@@ -119,6 +124,7 @@ class ResourceXmlTest {
 
         assertEquals(LocaleTag.parse("de-DE"), ResourcePlatform.localeOfFolder("values-de-rDE"))
         assertEquals(LocaleTag.parse("zh-Hant-TW"), ResourcePlatform.localeOfFolder("values-b+zh+Hant+TW"))
+        assertEquals(LocaleTag.parse("es-419"), ResourcePlatform.localeOfFolder("values-b+es+419"))
         assertNull(ResourcePlatform.localeOfFolder("values-night"))
         assertNull(ResourcePlatform.localeOfFolder("values-v31"))
         assertNull(ResourcePlatform.localeOfFolder("values"))

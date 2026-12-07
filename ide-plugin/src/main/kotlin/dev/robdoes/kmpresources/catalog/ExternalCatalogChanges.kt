@@ -5,8 +5,7 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.project.Project
 import dev.robdoes.kmpresources.catalog.edit.CatalogEditor
-import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.ModulePath
@@ -55,7 +54,9 @@ internal object ExternalCatalogChanges {
         }
         if (diff.modules.isNotEmpty()) {
             notification.addAction(NotificationAction.createSimpleExpiring(message("external.change.sync.action", diff.modules.size)) {
-                GradleResourceSync.sync(project, diff.modules)
+                // Written by the IDE in one undoable command; Gradle only for modules the IDE cannot generate.
+                val service = KmpCatalogService.getInstance(project)
+                service.launch(service) { CatalogEditor(project).regenerate(diff.modules, previous, message("external.change.sync.command")) }
             })
         }
         notification.notify(project)

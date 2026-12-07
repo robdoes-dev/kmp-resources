@@ -24,11 +24,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/staging' }}
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Install translate-toolkit
+        # TranslateToolkitCompatibilityTest (core) reads and writes the XLIFF export with the pinned translate-toolkit
+        # and skips without it; the variable makes it run here.
+        run: |
+          python -m venv "$RUNNER_TEMP/xliff-venv"
+          "$RUNNER_TEMP/xliff-venv/bin/pip" install --quiet -r tools/xliff-check/requirements.txt
+          echo "KMPRES_XLIFF_TOOLKIT_PYTHON=$RUNNER_TEMP/xliff-venv/bin/python" >> "$GITHUB_ENV"
       - name: Check
         run: ./gradlew check buildPlugin --console=plain
-      - name: Require aapt2
-        # The AAPT2 compatibility test skips without an Android SDK; fail here instead of skipping silently.
-        run: ls "$ANDROID_HOME"/build-tools/*/aapt2
+      - name: Require translate-toolkit test
+        # Fail instead of passing silently if the XLIFF compatibility test was skipped.
+        run: grep -q 'skipped="0"' core/build/test-results/test/TEST-dev.robdoes.kmpresources.core.xliff.TranslateToolkitCompatibilityTest.xml
+      - name: Load test (300 modules)
+        run: ./gradlew :gradle-plugin:loadTest --console=plain
+      - name: Require aapt2 tests
+        # The AAPT2 compatibility test skips without an Android SDK (aapt2 or android.jar); fail here instead of
+        # skipping silently.
+        run: |
+          ls "$ANDROID_HOME"/build-tools/*/aapt2
+          grep -q 'skipped="0"' core/build/test-results/test/TEST-dev.robdoes.kmpresources.core.generate.Aapt2CompatibilityTest.xml
       - name: Compose runtime checks (demo)
         # Resolves strings with the real Compose resources runtime (locale fallback, placeholders).
         working-directory: samples/demo
@@ -44,6 +61,49 @@ jobs:
         with:
           name: ide-plugin
           path: '**/build/distributions/*.zip'
+
+  mutation:
+    name: Mutation tests (core)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-read-only: true }
+      - name: Pitest
+        # Fails when the mutation score or the line coverage of core drops below the thresholds in core/build.gradle.kts.
+        run: ./gradlew :core:pitest --console=plain
+      - name: Upload mutation report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pitest-report
+          path: core/build/reports/pitest/
+
+  ide-tests-latest:
+    name: IDE tests (IntelliJ 2026.3)
+    # The build job tests against platformVersion (the oldest supported IDE); this runs the same IDE plugin tests on
+    # the newest supported IDE, where e.g. XML moved into a bundled plugin and documents are saved asynchronously.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-read-only: true }
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - name: IDE plugin tests on 2026.3.1
+        run: ./gradlew :ide-plugin:test -PplatformVersion=2026.3.1 --console=plain
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ide-test-reports-2026.3
+          path: ide-plugin/build/reports/tests
 
   verify:
     name: Plugin verifier

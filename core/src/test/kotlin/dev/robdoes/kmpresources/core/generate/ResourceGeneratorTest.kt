@@ -38,9 +38,18 @@ class ResourceGeneratorTest {
     @Test
     fun `shared keys land in every module, untranslated values fall back to the default`() {
         val plan = ResourceGenerator.plan(catalog, timer, ResourcePlatform.COMPOSE)
-        assertEquals(listOf(zh), plan.unsupportedLocales)
+        // Compose 1.12+ expresses the script locale with the BCP 47 folder, like Android.
+        assertEquals(emptyList(), plan.unsupportedLocales)
         val byDir = plan.files.associateBy { it.relativeDir }
-        assertEquals(setOf("src/commonMain/composeResources/values", "src/commonMain/composeResources/values-de-rDE"), byDir.keys)
+        assertEquals(
+            setOf(
+                "src/commonMain/composeResources/values",
+                "src/commonMain/composeResources/values-b+zh+Hant+TW",
+                "src/commonMain/composeResources/values-de-rDE",
+            ),
+            byDir.keys,
+        )
+        assertEquals(listOf("save"), byDir.getValue("src/commonMain/composeResources/values-b+zh+Hant+TW").elements.map { it.name })
         assertEquals(listOf("brand", "save", "timer_title"), byDir.getValue("src/commonMain/composeResources/values").elements.map { it.name })
         assertEquals(listOf("save"), byDir.getValue("src/commonMain/composeResources/values-de-rDE").elements.map { it.name })
 

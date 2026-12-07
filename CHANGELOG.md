@@ -4,35 +4,104 @@
 
 ### Added
 
+- **XLIFF 1.2 export and import for translation platforms and agencies.** `./gradlew kmpResourcesExport
+  [--locale=de] [--output=…] [--untranslated-only] [--source-template]` writes one `.xlf` per locale with the default
+  texts as source, existing translations as targets, `context` as `<note>` and `translate="no"` for
+  `translatable: false`. `./gradlew kmpResourcesTranslationImport --file=de.xlf [--apply] [--add-locale]` reports new,
+  changed and unchanged translations, unknown ids, texts whose source changed since the export and format-argument
+  mismatches, and with `--apply` writes the accepted translations (catalog backed up first; ids and the default
+  locale are never touched). Plurals use the `x-gettext-plurals` group of the OASIS gettext representation guide with
+  CLDR keywords. See [Translation platforms](docs/translation.md), including a Crowdin recipe.
+
 - **Warning `compose-unsupported-placeholder`:** an entry generated into a Compose Multiplatform module that uses
   `%s`, `%d`, `%.2f`, `%1$.2f` or `%%` is reported; Compose replaces only `%1$s` and `%1$d` and shows the rest
-  literally. Android modules are not affected.
+  literally. Android modules are not affected. Reported in the IDE and by `kmpResourcesCheck` / `checkKmpResources`.
 - **Warning `region-without-base-language`:** a region locale such as `de-DE` without plain `de` is reported when a
   Compose module exists; Compose falls back from `de-AT` to `de` and then to the default texts, never to `de-DE`.
+  Reported in the IDE and by the Gradle checks.
 - **Catalog fields `formatted`, `xmlAttributes` and `xmlNamespaces`.** `formatted: false` writes
   `formatted="false"`, which AAPT2 needs for texts such as `%s von %s`. `xmlAttributes` keeps further attributes like
   `tools:ignore` or `product` on the generated element; `xmlNamespaces` declares prefixes other than `tools`. All of
   them count for the semantic hash, so adding one to a generated file by hand is reported as a modification. See
   [XML attributes](docs/catalog/format.md#xml-attributes).
+- **Docs page [Quality and testing](docs/quality.md):** how each part is tested, the platform facts the plugin relies
+  on with their sources, the real-world test data and the numbers of the release.
 
 ### Changed
 
+- **`layout: auto` no longer switches an existing catalog between one file and one file per locale.** Crossing
+  `splitThreshold.maxEntries` or `maxLocales` used to create or delete locale files on the next save in the IDE,
+  which turned a small edit into a diff over several files. Now an existing catalog keeps its layout, and the
+  validator recommends the switch with the command to run: `split-recommended` (now also for `auto`, before only for
+  an explicit `inline`) points to `./gradlew kmpResourcesSplit`, the new `merge-recommended` to
+  `./gradlew kmpResourcesMerge`. Only a new catalog, for example from the first `kmpResourcesImport --apply`, picks
+  its layout from the threshold. See [File layout](docs/catalog/layout.md#choosing-the-layout).
+- **Compose modules get script and numeric region locales.** `zh-Hant-TW`, `zh-Hant`, `sr-Latn` and `es-419` are
+  generated to `values-b+zh+Hant+TW`, `values-b+zh+Hant`, `values-b+sr+Latn` and `values-b+es+419`, the folder form
+  Compose Multiplatform reads since 1.12.0
+  ([#5582](https://github.com/JetBrains/compose-multiplatform/pull/5582)). Before, they were skipped with
+  `unsupported-locale`. Compose 1.7–1.11 would stop the build with *contains unknown qualifier* for these folders, so
+  the plugin reads the version of a module's `org.jetbrains.compose` plugin and, below 1.12.0, still skips them for
+  that module with a warning that names the version and says *update to Compose 1.12+*; an unknown version counts as
+  1.12+. The IDE cannot see the version and writes a `values-b+…` folder only into a module that already has one.
+  `region-without-base-language` accepts `zh-Hant` or `zh` as the base of `zh-Hant-TW`.
+- **Generated files of a module without entries are deleted.** When the last entry leaves a module,
+  `generateKmpResources` now deletes the module's generated files (after a backup; hand-edited ones are kept and
+  reported), as docs/gradle/generation.md describes for removed output and as the IDE already did. Before, Gradle
+  left them in place. Gradle and the IDE now share one decision table in core (`ModuleSync`) for writing, keeping,
+  deleting and skipping generated files.
+- **IDE: edits write the generated XML themselves.** A catalog change in the IDE now writes the generated XML of the
+  affected modules in the same undoable step, with the generator and safety rules of the Gradle plugin (only marked
+  files, hand-edited files are left alone and listed in a notification). Before, every edit started
+  `kmpResourcesSync -Pmod=…`, which cost a Gradle run and invalidated the configuration cache. Gradle now runs only
+  as a project sync when names in a Compose Multiplatform module change (the Compose plugin regenerates `Res.*`
+  during the sync), and as `kmpResourcesSync -Pmod=…` for modules without generated files yet, whose resource
+  platform only Gradle knows. *Discard edits* and the action for catalog changes outside the IDE work the same way.
+- **IDE: *Apply edits to catalog* takes over attributes.** Added, changed or removed `formatted="false"` and other
+  attributes (`tools:ignore`, `product`, …) become the entry's `formatted` / `xmlAttributes`, and namespace
+  declarations become `xmlNamespaces`. The confirmation lists them.
 - **An unreadable catalog fails the build.** Invalid YAML, unknown fields or rejected locales now make
   `kmpResourcesSync`, `generateKmpResources` and builds with `generateOnBuild` (for example `assemble`) fail with the
   problems and their file and line. Before, generation only logged a warning and the build continued with the old
   resources. Module errors such as a name clash or a hand-edited generated file still skip only that module with a
   warning.
+- **The catalog is parsed once per build.** A shared Gradle build service parses and validates the catalog once and
+  hands the result to the generate and check tasks of all modules; before, every module parsed and validated it on
+  its own. In a load test with 300 modules and 5,000 entries, `kmpResourcesSync` takes about 8 s instead of 25 s
+  locally. A catalog edit is still picked up in the next build, also with the configuration cache.
 - **Docs:** CI recipe – run `./gradlew kmpResourcesCheck` as its own step before `./gradlew build`. Examples use
   plain `de` instead of `de-DE`, with a note on the Compose locale fallback. New section on merge conflicts and
   `.gitattributes` (`linguist-generated`) for generated files.
 - **CI:** generated XML is compiled with the real `aapt2`, and the demo resolves strings with the real Compose
-  resources runtime (locale fallback, placeholders).
+  resources runtime (locale fallback, placeholders). CI fails if the `aapt2` tests were skipped.
+- **CI:** the IDE plugin tests also run against IntelliJ IDEA 2026.3.1, the newest supported IDE.
+- **CI:** the Plugin Verifier always checks the newest IntelliJ IDEA 2025.3, 2026.1, 2026.2 and 2026.3 release
+  (`pluginVerifierIdes` in `gradle.properties`) in addition to the IDEs the Gradle plugin recommends. On 2026.3 the
+  verifier (1.411) does not resolve the `com.intellij.modules.xml` alias and reports the XML classes as unresolved;
+  these problems are ignored in `ide-plugin/verifier-ignored-problems.txt` until a verifier release fixes it.
+- **IDE plugin internals:** the packages left over from 1.x (`core.*`, `domain.*`, `ide.*` inside the IDE plugin) are
+  gone. Code that duplicated the core library (the 1.x `ResourceType`, the folder/locale mapper and the resource
+  system model) now uses the core classes; the rest moved to feature packages (`index`, `navigation`,
+  `documentation`, `linter`, …). Extension IDs, index IDs, inspection names and settings stay the same.
 
 ### Fixed
 
+- **Generated files could be written non-atomically.** When the temporary file could not be renamed (always the case
+  on Windows when the target exists), the file was written directly; it is now replaced with an atomic move.
+- **The Gradle `unsupported-locale` message** still said that only language and 2-letter region are supported; it now
+  names the actual rule (the language must have 2 or 3 letters).
+- **Renaming a namespace prefix counted as a hand edit.** The semantic hash now covers a prefixed attribute by
+  namespace URI and local name, so `xmlns:t` instead of `xmlns:tools` for the same URI keeps the hash; binding the
+  prefix to another URI still changes it. Files without prefixed attributes hash as before.
 - **Import lost element attributes.** `formatted="false"`, `tools:ignore`, `product` and attributes in other
   namespaces were dropped, yet the report said *Safe to apply*; without `formatted="false"` the Android build failed.
   They are now imported, and attributes that differ between locales or use an undeclared namespace block the import.
+- **`\u` escapes with non-ASCII digits were decoded on import.** `\u٠٠٤١` (Arabic-Indic digits) was read as `A`,
+  although Compose shows it literally and AAPT2 rejects it as an invalid unicode escape. Only `0-9`, `a-f` and `A-F`
+  start a unicode escape now, as in Compose and AAPT2.
+- **A module with strings in both `res` and `composeResources` was only blocked by the Gradle import task.** The
+  shared import core now leaves such a module out and reports it as blocking itself, so every caller is safe; the
+  message is unchanged.
 - **Non-breaking spaces (U+00A0) at the start or end of an Android string, or next to each other, turned into
   normal spaces or vanished on import.** Only ASCII whitespace is collapsed now, as in AAPT2.
 - **Android KMP libraries:** modules with `com.android.kotlin.multiplatform.library` are detected as Android resource
@@ -41,9 +110,22 @@
   `stringResource(R.string.price, 9.99)` for `%1$.2f` is no longer flagged. `Res.string.*` counts only `%1$s` /
   `%1$d`. Calls with spread arguments (`*args`) are not flagged, named `formatArgs = arrayOf(…)` is counted, and
   `context.getString(R.string.x, …)` and `getString(Res.string.x, …)` are checked as well.
+- **IntelliJ IDEA 2026.3: generated XML could reach the disk late.** 2026.3 may write a saved document to disk
+  asynchronously, so a locale file the IDE had just created could still be empty on disk when Gradle or the
+  Compose resources build read it (seen in the plugin tests). The IDE now writes generated files to disk synchronously.
+- **IntelliJ IDEA 2026.3:** the plugin now declares its dependency on XML support (`com.intellij.modules.xml`).
+  2026.3 moved the XML API into the bundled plugin `com.intellij.xml`, and without the dependency the duplicate-key
+  inspection, the resource index and rename in resource files could fail with missing XML classes (reported by the
+  Plugin Verifier for IU-263.8311.190). 2025.3 to 2026.2 are not affected.
 - **Marketplace compatibility:** the plugin now declares its dependency on the bundled Gradle plugin, so IDEs
   without Gradle support (WebStorm, PyCharm, DataGrip, ...) are no longer listed as compatible; sync and import run
   Gradle tasks and do not work there.
+- **A plain `~` in the catalog was read as the text "~".** A plain `~`, `null`, `Null` or `NULL` now means *not
+  translated*, as documented; quoted (`"~"`, `"null"`) it stays text. The writer always quotes texts, so such texts
+  round-trip unchanged.
+- **`kmpResourcesImport --apply` failed for the root project `:`.** The backup path of its files started with `/`,
+  so the task tried to write below the filesystem root. Backups of the root project now go to `_root/` in the backup
+  folder, and every backup path is checked to stay inside the backup folder.
 
 ## [2.0.1]
 

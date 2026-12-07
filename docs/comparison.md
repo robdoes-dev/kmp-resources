@@ -56,8 +56,8 @@ Two JetBrains Marketplace plugins show the strings of a module as a table of key
 
 **Difference:** both edit the existing XML of one module or resource set at a time. KMP Resources keeps one catalog
 for all modules, checks name clashes and duplicates across modules, and the Gradle task `kmpResourcesCheck` fails the
-CI build when the generated files and the catalog disagree. Machine translation and translation platform sync are
-not part of KMP Resources.
+CI build when the generated files and the catalog disagree. Machine translation and a live platform sync are not
+part of KMP Resources; translations are exchanged as XLIFF files ([Translation platforms](translation.md)).
 
 ## moko-resources, Lyricist, libres
 
@@ -85,4 +85,5 @@ machine translation, reviews, over-the-air updates. They synchronize resource fi
 
 **Relationship:** complementary. They manage *translations*; KMP Resources manages *keys, modules and code*. To
 combine them, decide which side is the master – see the [FAQ](faq.md#can-i-use-it-together-with-crowdin-lokalise-phrase-or-tolgee).
-A synchronization with hosted string services is an idea for the [future](roadmap.md), not part of KMP Resources today.
+Files are exchanged as XLIFF 1.2 ([Translation platforms](translation.md)); a live synchronization with hosted
+string services is an idea for the [future](roadmap.md).

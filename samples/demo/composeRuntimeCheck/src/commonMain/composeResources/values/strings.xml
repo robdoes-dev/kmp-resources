@@ -5,4 +5,7 @@
     <string name="format_positional">Hello %1$s, you have %2$d new messages</string>
     <string name="greeting_language">Hello</string>
     <string name="greeting_region">Hello</string>
+    <string name="greeting_numeric_region">Hello</string>
+    <string name="greeting_script">Hello</string>
+    <string name="greeting_script_region">Hello</string>
 </resources>
