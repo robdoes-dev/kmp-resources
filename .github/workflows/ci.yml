@@ -46,6 +46,9 @@ jobs:
         run: |
           ls "$ANDROID_HOME"/build-tools/*/aapt2
           grep -q 'skipped="0"' core/build/test-results/test/TEST-dev.robdoes.kmpresources.core.generate.Aapt2CompatibilityTest.xml
+      - name: Publish plugin to mavenLocal (demo)
+        # The demo applies the plugin in the version of this commit, which is not on the Plugin Portal yet.
+        run: ./gradlew :core:publishToMavenLocal :gradle-plugin:publishToMavenLocal --console=plain
       - name: Compose runtime checks (demo)
         # Resolves strings with the real Compose resources runtime (locale fallback, placeholders).
         working-directory: samples/demo
