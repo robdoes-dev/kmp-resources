@@ -7,7 +7,7 @@ import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import java.awt.Dimension
 import javax.swing.JComponent
 

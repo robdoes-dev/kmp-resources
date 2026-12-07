@@ -13,7 +13,8 @@ package dev.robdoes.kmpresources.core.model
  * ```
  *
  * @property layout how the catalog is distributed over files.
- * @property splitThreshold when [LayoutMode.AUTO] switches to one file per locale.
+ * @property splitThreshold which layout fits the catalog's size: the initial layout of a new catalog with
+ *   [LayoutMode.AUTO], and the threshold for the split / merge recommendation.
  * @property defaultFileName file name for newly created string resource files; existing files keep their name.
  */
 public data class CatalogSettings(
@@ -39,7 +40,11 @@ public enum class LayoutMode(public val yamlName: String) {
     /** Always one file per non-default locale. */
     SPLIT("split"),
 
-    /** One file until [SplitThreshold] is exceeded, then one file per locale. */
+    /**
+     * A new catalog starts with one file per locale if it exceeds [SplitThreshold], otherwise with one file. An
+     * existing catalog keeps the layout it is stored in; when the other layout would fit its size better, the
+     * validator recommends switching.
+     */
     AUTO("auto"),
     ;
 
@@ -52,8 +57,10 @@ public enum class LayoutMode(public val yamlName: String) {
 /**
  * Size limits of a single-file catalog.
  *
- * @property maxEntries number of entries above which a split is used / recommended.
- * @property maxLocales number of locales above which a split is used / recommended.
+ * A catalog fits one file while it has **at most** [maxEntries] entries and **at most** [maxLocales] locales.
+ *
+ * @property maxEntries number of entries above which a split is used (new catalog) or recommended.
+ * @property maxLocales number of locales above which a split is used (new catalog) or recommended.
  */
 public data class SplitThreshold(val maxEntries: Int = 500, val maxLocales: Int = 4) {
 

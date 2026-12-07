@@ -50,7 +50,7 @@ import com.intellij.util.ui.UIUtil
 import dev.robdoes.kmpresources.catalog.CatalogState
 import dev.robdoes.kmpresources.catalog.CatalogUsageFinder
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter

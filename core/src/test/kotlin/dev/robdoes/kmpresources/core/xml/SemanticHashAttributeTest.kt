@@ -3,6 +3,7 @@ package dev.robdoes.kmpresources.core.xml
 import dev.robdoes.kmpresources.core.model.ResourceType
 import dev.robdoes.kmpresources.core.model.ResourceValue
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -43,6 +44,29 @@ class SemanticHashAttributeTest {
             ResourceXml.read(edited, ResourcePlatform.ANDROID).isModifiedSinceGeneration,
             "F4: the hand-added formatted=\"false\" is a semantic change",
         )
+    }
+
+    // A prefix is only a local alias for its namespace URI (https://www.w3.org/TR/xml-names/#ns-qualnames): renaming
+    // it does not change the attribute, so it must not count as a modification of a generated file.
+    @Test
+    fun `renaming a namespace prefix keeps the hash, changing its URI does not`() {
+        fun read(prefix: String, uri: String) = ResourceXml.read(
+            """<resources xmlns:$prefix="$uri"><string name="a" $prefix:ignore="MissingTranslation">A</string></resources>""",
+            ResourcePlatform.ANDROID,
+        )
+        val tools = read("tools", XmlNamespaces.TOOLS_URI)
+        assertEquals(tools.semanticHash, read("t", XmlNamespaces.TOOLS_URI).semanticHash)
+        assertNotEquals(tools.semanticHash, read("tools", "urn:other").semanticHash)
+        assertNotEquals(tools.semanticHash, read("t", "urn:other").semanticHash)
+    }
+
+    // Unprefixed attributes keep the canonical form they had before prefixes were resolved, so their hash is unchanged.
+    @Test
+    fun `unprefixed attributes hash as before`() {
+        val element = XmlResourceElement(ResourceType.STRING, "a", ResourceValue.Text("A"), attributes = mapOf("product" to "tablet"))
+        val previousFormat = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("STRING\u0000a\u0000true\u0000\u0002product=tablet\u0000A\n".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+        assertEquals(previousFormat, SemanticHash.of(listOf(element), mapOf("tools" to XmlNamespaces.TOOLS_URI)))
     }
 
     // Counter-check: the hash does notice a change of the value itself, so the test above fails for the attribute

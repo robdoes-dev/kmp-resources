@@ -19,10 +19,10 @@ import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import dev.robdoes.kmpresources.catalog.ignore.IgnoreFiles
 import dev.robdoes.kmpresources.core.ignore.IgnoreRules
-import dev.robdoes.kmpresources.ide.folding.FoldingRefresh
+import dev.robdoes.kmpresources.folding.FoldingRefresh
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 
 /**
  * Settings → Tools → KMP Resources.

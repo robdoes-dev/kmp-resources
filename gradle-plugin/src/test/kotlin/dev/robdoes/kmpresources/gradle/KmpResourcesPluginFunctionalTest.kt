@@ -216,20 +216,20 @@ class KmpResourcesPluginFunctionalTest {
     fun `a locale Compose cannot express is reported with its reason by check and sync`() {
         setUpProject()
         build("kmpResourcesImport", "--default-locale=en-US", "--apply")
-        // zh-Hant-TW has a script subtag: Android can express it (values-b+zh+Hant+TW), Compose cannot.
+        // A five-letter language subtag: Android can express it (values-b+abcde), Compose only reads two or three letters.
         file("kmp-resources.yml").writeText(
             file("kmp-resources.yml").readText()
-                .replace("locales:\n", "locales:\n  - zh-Hant-TW\n")
-                .replace("      en-US: \"Log in\"\n", "      en-US: \"Log in\"\n      zh-Hant-TW: \"登入\"\n"),
+                .replace("locales:\n", "locales:\n  - abcde\n")
+                .replace("      en-US: \"Log in\"\n", "      en-US: \"Log in\"\n      abcde: \"登入\"\n"),
         )
 
         val sync = build("kmpResourcesSync")
-        assertContains(sync.output, ":auth: Locale 'zh-Hant-TW' cannot be expressed as a Compose Multiplatform resource qualifier")
+        assertContains(sync.output, ":auth: Locale 'abcde' cannot be expressed as a Compose Multiplatform resource qualifier")
         assertContains(sync.output, "the app shows the default text instead")
-        assertFalse(file("auth/src/commonMain/composeResources").walkTopDown().any { it.name.contains("zh") }, "no folder for the locale")
+        assertFalse(file("auth/src/commonMain/composeResources").walkTopDown().any { it.name.contains("abcde") }, "no folder for the locale")
 
         val check = build("kmpResourcesCheck")
-        assertContains(check.output, "Locale 'zh-Hant-TW' cannot be expressed as a Compose Multiplatform resource qualifier")
+        assertContains(check.output, "Locale 'abcde' cannot be expressed as a Compose Multiplatform resource qualifier")
         assertFalse(check.output.contains("as a Android resource qualifier"), "Android modules can express the locale")
     }
 
@@ -240,6 +240,37 @@ class KmpResourcesPluginFunctionalTest {
         build("kmpResourcesSync", "--configuration-cache")
         val second = build("kmpResourcesSync", "--configuration-cache")
         assertContains(second.output, "Reusing configuration cache")
+    }
+
+    @Test
+    fun `the catalog is parsed once per build, not once per module`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+
+        val sync = build("kmpResourcesSync", "checkKmpResources", "kmpResourcesCheck", "--info")
+
+        assertEquals(1, Regex("KMP Resources: parsed and validated").findAll(sync.output).count())
+    }
+
+    @Test
+    fun `a catalog edit is picked up when the configuration cache is reused`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+        build("kmpResourcesSync", "--configuration-cache")
+        file("kmp-resources.yml").writeText(file("kmp-resources.yml").readText().replace("Anmelden", "Einloggen"))
+
+        val second = build("kmpResourcesSync", "--configuration-cache")
+
+        assertContains(second.output, "Reusing configuration cache")
+        assertContains(file("auth/src/commonMain/composeResources/values-de-rDE/strings.xml").readText(), "Einloggen")
+    }
+
+    @Test
+    fun `works with Isolated Projects`() {
+        setUpProject()
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+
+        build("kmpResourcesSync", "kmpResourcesCheck", "-Dorg.gradle.unsafe.isolated-projects=true")
     }
 
     @Test
@@ -254,5 +285,72 @@ class KmpResourcesPluginFunctionalTest {
         build("kmpResourcesMerge")
         assertFalse(file("kmp-resources.de-DE.yml").exists())
         assertEquals(inline.replace("layout: auto", "layout: inline"), file("kmp-resources.yml").readText())
+    }
+
+    /** One Android module with a default locale and four translations: five locales, one more than the default threshold. */
+    private fun setUpFiveLocaleProject() {
+        write(
+            "settings.gradle.kts",
+            """
+            plugins { id("dev.rob-does.kmp-resources") }
+            rootProject.name = "sample"
+            include(":app")
+            """,
+        )
+        write("app/build.gradle.kts", "")
+        write("app/src/main/res/values/strings.xml", """<resources><string name="hello">Hello</string></resources>""")
+        mapOf("de" to "Hallo", "fr" to "Bonjour", "it" to "Ciao", "es" to "Hola").forEach { (locale, text) ->
+            write("app/src/main/res/values-$locale/strings.xml", """<resources><string name="hello">$text</string></resources>""")
+        }
+    }
+
+    @Test
+    fun `import into an empty project picks split files when the catalog exceeds the threshold`() {
+        setUpFiveLocaleProject()
+        build("kmpResourcesImport", "--default-locale=en", "--apply")
+
+        assertContains(file("kmp-resources.yml").readText(), "layout: auto")
+        listOf("de", "fr", "it", "es").forEach { locale ->
+            assertTrue(file("kmp-resources.$locale.yml").isFile, "locale file for $locale")
+        }
+        val check = build("kmpResourcesCheck")
+        assertFalse(check.output.contains("./gradlew kmpResources"), "no layout recommendation: ${check.output}")
+    }
+
+    @Test
+    fun `an existing inline catalog keeps its layout above the threshold and the check names the split task`() {
+        setUpFiveLocaleProject()
+        build("kmpResourcesImport", "--default-locale=en", "--apply")
+        build("kmpResourcesMerge")
+        // Back to `auto`, as a team would have it: the catalog is inline and exceeds maxLocales = 4.
+        file("kmp-resources.yml").writeText(file("kmp-resources.yml").readText().replace("layout: inline", "layout: auto"))
+
+        val check = build("kmpResourcesCheck")
+        assertContains(check.output, "./gradlew kmpResourcesSplit")
+
+        // Replacing the catalog by a new import keeps the layout on disk instead of switching it.
+        build("kmpResourcesImport", "--default-locale=en", "--apply", "--overwrite-catalog")
+        assertFalse(file("kmp-resources.de.yml").exists(), "no locale file is created")
+        assertContains(file("kmp-resources.yml").readText(), "Bonjour")
+    }
+
+    @Test
+    fun `import apply backs up the root project's files below the backup folder`() {
+        write(
+            "settings.gradle.kts",
+            """
+            plugins { id("dev.rob-does.kmp-resources") }
+            rootProject.name = "sample"
+            """,
+        )
+        write("build.gradle.kts", "")
+        val source = """<resources><string name="hello">Hello</string></resources>"""
+        write("src/main/res/values/strings.xml", source)
+
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+
+        assertContains(file("kmp-resources.yml").readText(), "\"Hello\"")
+        val backup = file("build/kmpResources/backup").listFiles { f -> f.name.startsWith("import-") }!!.single()
+        assertEquals(source, File(backup, "_root/src/main/res/values/strings.xml").readText(), "root module goes to _root/")
     }
 }

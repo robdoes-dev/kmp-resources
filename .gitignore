@@ -12,3 +12,7 @@ build
 /screenshots/
 /site/
 /MY_TODO.md
+
+# Python bytecode (docs hooks, tools)
+__pycache__/
+*.pyc

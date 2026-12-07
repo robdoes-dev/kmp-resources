@@ -95,7 +95,15 @@ public data class ImportResult(val catalog: Catalog, val report: ImportReport)
 public object XmlImporter {
 
     /**
-     * @param sources all files to import (files without string resources are ignored).
+     * Blocking message, after the module path, for a module with string resources in both `composeResources` and
+     * `res` directories (docs/gradle/import.md). Such a module is left out of the catalog.
+     */
+    private const val MIXED_PLATFORM_MESSAGE: String =
+        "has string resources in both composeResources and res directories; this is not supported yet, the module was not imported"
+
+    /**
+     * @param sources all files to import (files without string resources are ignored). A module with string files in
+     *   both `res` and `composeResources` is left out and reported as blocking.
      * @param defaultLocale the language of the unqualified `values/` folders.
      */
     public fun import(sources: List<ImportSource>, defaultLocale: LocaleTag): ImportResult {
@@ -109,16 +117,26 @@ public object XmlImporter {
         // prefix → namespace URIs it is bound to in the imported files
         val namespaceUris = sortedMapOf<String, MutableSet<String>>()
 
-        for (source in sources.sortedBy { it.displayPath }) {
+        // Parse every file once; a file that cannot be parsed keeps its parse error.
+        val read = sources.sortedBy { it.displayPath }.map { source ->
+            source to try {
+                Result.success(ResourceXml.read(source.text, source.platform))
+            } catch (e: ResourceXmlException) {
+                Result.failure(e)
+            }
+        }
+        val mixedModules = mixedPlatformModules(read)
+
+        for ((source, parsed) in read) {
+            if (source.module in mixedModules) continue
             val locale = if (source.folder == ResourcePlatform.VALUES) defaultLocale else ResourcePlatform.localeOfFolder(source.folder)
             if (locale == null) {
                 skipped += "${source.displayPath}: folder '${source.folder}' has no locale qualifier (e.g. night mode or API level); not imported"
                 continue
             }
-            val file = try {
-                ResourceXml.read(source.text, source.platform)
-            } catch (e: ResourceXmlException) {
-                blocking += "${source.displayPath}: ${e.message}"
+            val file = parsed.getOrNull()
+            if (file == null) {
+                blocking += "${source.displayPath}: ${parsed.exceptionOrNull()?.message}"
                 continue
             }
             if (!file.hasStringResources) continue
@@ -229,12 +247,24 @@ public object XmlImporter {
         }
         val catalog = Catalog(defaultLocale, orderedLocales, entries, xmlNamespaces = xmlNamespaces)
         blocking += verify(catalog, parsedFiles, moduleSourceSets)
+        blocking += mixedModules.map { "$it $MIXED_PLATFORM_MESSAGE" }
 
         return ImportResult(
             catalog,
             ImportReport(clashes, duplicates, skipped, blocking.distinct(), legacyEscapes),
         )
     }
+
+    /**
+     * Modules that keep string resources in both resource systems (`res` and `composeResources`). The catalog
+     * generates a module for one platform only, so such a module is not imported and blocks the import. A file that
+     * cannot be parsed counts as a string file here, so a broken file cannot hide the mix.
+     */
+    private fun mixedPlatformModules(read: List<Pair<ImportSource, Result<XmlResourceFile>>>): Set<ModulePath> =
+        read.filter { (_, parsed) -> parsed.getOrNull()?.hasStringResources ?: true }
+            .groupBy({ it.first.module }, { it.first.platform })
+            .filterValues { platforms -> platforms.distinct().size > 1 }
+            .keys.toSortedSet()
 
     /**
      * Regenerates every imported directory from [catalog] and compares it with the original elements.

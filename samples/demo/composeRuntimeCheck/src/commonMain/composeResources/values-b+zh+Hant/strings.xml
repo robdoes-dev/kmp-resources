@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test fixture: the folder KMP Resources writes for catalog locale "zh-Hant" (language and script). -->
+<resources>
+    <string name="greeting_script">繁體</string>
+</resources>

@@ -24,8 +24,12 @@ import dev.robdoes.kmpresources.core.model.ResourceValue
  */
 public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFileNames()) {
 
-    /** Renders [catalog] in the layout its settings ask for (see [CatalogLayout.of]). */
-    public fun write(catalog: Catalog): Map<String, String> = write(catalog, CatalogLayout.of(catalog))
+    /**
+     * Renders a catalog that has **no files yet** in its initial layout (see [CatalogLayout.initial]). To rewrite an
+     * existing catalog, pass `CatalogLayout.resolve(catalog, existingLayout)` to the overload with a layout, so that
+     * `layout: auto` keeps the layout on disk.
+     */
+    public fun write(catalog: Catalog): Map<String, String> = write(catalog, CatalogLayout.initial(catalog))
 
     /**
      * Renders [catalog] in the given [layout].

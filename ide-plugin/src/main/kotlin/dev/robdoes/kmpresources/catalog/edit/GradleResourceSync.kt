@@ -22,7 +22,11 @@ internal object GradleResourceSync {
 
     private val GRADLE = ProjectSystemId("GRADLE")
 
-    /** Runs `kmpResourcesSync -Pmod=…`: only the given modules are regenerated. */
+    /**
+     * Runs `kmpResourcesSync -Pmod=…`: only the given modules are regenerated. Catalog edits use it only as a fallback
+     * for modules the IDE cannot generate itself (see [GeneratedResources]), because `-Pmod` changes the Gradle
+     * properties and therefore invalidates the configuration cache.
+     */
     fun sync(project: Project, modules: Collection<ModulePath>, onDone: (Boolean) -> Unit = {}) {
         if (modules.isEmpty()) return
         run(project, "kmpResourcesSync", "-Pmod=" + modules.distinct().sorted().joinToString(",") { it.value }, onDone)

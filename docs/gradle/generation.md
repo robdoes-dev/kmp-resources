@@ -12,8 +12,11 @@ An entry is generated into every module listed in its `modules:`. For each modul
 - **untranslated** values are skipped, so the app falls back to the default text at runtime;
 - entries with `translatable: false` are only generated for the default locale;
 - entries **without a default value** are not generated (and reported as `missing-default-value`);
-- locales that Compose Multiplatform cannot express (scripts such as `zh-Hant`, numeric regions such as `es-419`) are
-  skipped for Compose modules with a warning;
+- scripts (`zh-Hant` → `values-b+zh+Hant`) and numeric regions (`es-419` → `values-b+es+419`) use the BCP 47
+  folder form on both platforms; Compose Multiplatform reads it since 1.12. For a module whose `org.jetbrains.compose`
+  plugin is older, these locales are skipped with a warning that names the version (unknown version: treated as
+  1.12+; see [Locales](../catalog/format.md#locales)). Locales Compose cannot express (a language subtag longer than
+  three letters) are skipped for Compose modules with a warning;
 - elements are sorted by type and name; `context` is written as an XML comment above the element when
   `xmlComment: true`.
 
@@ -54,8 +57,9 @@ file per `values*` directory**, and only files that carry its marker:
 
 Files excluded by [`.kmpresourcesignore`](../ignore-files.md) are never touched and do not count in these rules.
 
-Generated files that the catalog no longer produces – because a locale was removed or an entry left the module – are
-deleted (after a backup).
+Generated files that the catalog no longer produces – because a locale was removed or an entry left the module, also
+when the module's last entry left it – are deleted (after a backup). Generated files edited by hand are kept and
+reported instead. Gradle and the IDE plugin share these rules.
 
 ## The marker and the semantic hash
 
@@ -66,9 +70,11 @@ Every generated file starts with a marker comment:
 ```
 
 The hash is a **semantic hash** over the string resources: type, name, `translatable`, `formatted`, all other
-attributes (such as `tools:ignore`, with the namespace URI of their prefix) and the decoded value of every element. It
-ignores comments, whitespace and line breaks between elements, attribute order and element order. So reformatting a
-file in the IDE does not count as a change – editing a text or adding `formatted="false"` does.
+attributes (such as `tools:ignore`) and the decoded value of every element. A prefixed attribute counts by its
+namespace URI and local name, not by the prefix. It ignores comments, whitespace and line breaks between elements,
+attribute order, element order and prefix names. So reformatting a file in the IDE or renaming `xmlns:tools` to
+`xmlns:t` does not count as a change – editing a text, adding `formatted="false"` or binding a prefix to another URI
+does.
 
 The marker tells KMP Resources two things:
 
@@ -89,11 +95,12 @@ and `checkKmpResources` / `kmpResourcesCheck` fail with *… was edited by hand;
 You have two options:
 
 - **keep the change:** in the IDE, the edited file shows a banner *Apply edits to catalog*. It lists what changes
-  (changed and new texts, removed translations, entries removed from the module – and other modules affected by a
-  shared entry) and applies everything in one undoable step. Without the IDE, make the same change in the catalog.
+  (changed and new texts, removed translations, entries removed from the module, added, changed or removed
+  attributes such as `formatted="false"` or `tools:ignore` and their namespace declarations – and other modules
+  affected by a shared entry) and applies everything in one undoable step. Without the IDE, make the same change in the catalog.
   Once the catalog matches the file, the next sync accepts it again and refreshes the marker;
-- **discard the change:** the banner's *Discard edits*, or `./gradlew kmpResourcesSync -PkmpResources.overwriteModified=true`
-  (a backup is kept).
+- **discard the change:** the banner's *Discard edits* (undoable), or
+  `./gradlew kmpResourcesSync -PkmpResources.overwriteModified=true` (a backup is kept).
 
 ## In Git
 
@@ -120,7 +127,7 @@ Catalog texts are plain text; the generator applies the rules of the target plat
 | `'` and `"` | `\'` and `\"` | unchanged |
 | line break / tab | `\n` / `\t` | `\n` / `\t` |
 | `@` or `?` at the start | `\@` / `\?` (not read as a reference) | unchanged |
-| leading, trailing or repeated spaces | ` ` (AAPT2 would collapse them) | unchanged |
+| leading, trailing or repeated spaces | each of these spaces as `\u0020` (AAPT2 would collapse them) | unchanged |
 | `&`, `<`, `>` | XML entities | XML entities |
 
 When importing, the reverse rules are applied, so the catalog always contains the text the user actually sees.

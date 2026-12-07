@@ -25,20 +25,32 @@ public enum class ResourcePlatform(
     /**
      * Returns the `values*` folder name for [locale], or `values` for the default locale.
      *
-     * - Android: `values-de`, `values-de-rDE`, otherwise the BCP 47 form `values-b+zh+Hant+TW`.
-     * - Compose: only `values-<language>` and `values-<language>-r<REGION>` are supported by the Compose
-     *   resource qualifiers; for other tags (scripts, numeric regions) `null` is returned and the validator
-     *   reports an error.
+     * Both platforms use the same names:
+     * - `values-<language>` (`values-de`) and `values-<language>-r<REGION>` (`values-de-rDE`) for a language with an
+     *   optional two-letter region,
+     * - the BCP 47 form `values-b+<language>+<Script>+<REGION>` for everything else: a script (`values-b+zh+Hant+TW`,
+     *   `values-b+sr+Latn`) or a numeric UN M.49 region (`values-b+es+419`).
+     *
+     * Compose Multiplatform reads the `b+` form since 1.12.0 (first in 1.12.0-beta01, PR
+     * https://github.com/JetBrains/compose-multiplatform/pull/5582 for issue
+     * https://github.com/JetBrains/compose-multiplatform/issues/4571): `addQualifiers` / `expandBcpQualifier` in
+     * https://github.com/JetBrains/compose-multiplatform/blob/master/gradle-plugins/compose/src/main/kotlin/org/jetbrains/compose/resources/GeneratedResClassSpec.kt
+     * accept language `[a-z]{2,3}`, script `[A-Z][a-z]{3}` and region `[A-Z]{2}` or `[0-9]{3}`. Older Compose versions
+     * stop the build with "contains unknown qualifier" for such a folder. The `-r<NNN>` form is not used for numeric
+     * regions: that code path keeps only the last two characters of the region (`q.takeLast(2)`), `r419` becomes `19`.
+     *
+     * Returns `null` only for Compose and a language subtag that is not two or three letters (BCP 47 allows up to
+     * eight), which Compose cannot express; the validator then reports `unsupported-locale`.
      */
     public fun valuesFolder(locale: LocaleTag, isDefault: Boolean): String? {
         if (isDefault) return VALUES
         val parts = locale.value.split('-')
         val language = parts[0]
         return when {
+            this == COMPOSE && !COMPOSE_LANGUAGE.matches(language) -> null
             parts.size == 1 -> "$VALUES-$language"
             parts.size == 2 && parts[1].length == 2 && parts[1].all(Char::isLetter) -> "$VALUES-$language-r${parts[1]}"
-            this == ANDROID -> "$VALUES-b+${parts.joinToString("+")}"
-            else -> null
+            else -> "$BCP_FOLDER_PREFIX${parts.joinToString("+")}"
         }
     }
 
@@ -49,6 +61,12 @@ public enum class ResourcePlatform(
     public companion object {
         /** Name of the unqualified values folder. */
         public const val VALUES: String = "values"
+
+        /** Prefix of a `values*` folder in the BCP 47 form (`values-b+zh+Hant`, `values-b+es+419`); see [valuesFolder]. */
+        public const val BCP_FOLDER_PREFIX: String = "$VALUES-b+"
+
+        /** Language subtags the Compose Multiplatform resource qualifiers accept (ISO 639, `languageRegex` in `GeneratedResClassSpec.kt`). */
+        private val COMPOSE_LANGUAGE = Regex("[a-z]{2,3}")
 
         /**
          * Parses a `values*` folder name back into a locale. Returns `null` for `values` itself and for folders

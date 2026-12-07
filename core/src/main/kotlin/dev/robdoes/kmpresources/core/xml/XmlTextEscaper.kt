@@ -139,5 +139,10 @@ private fun StringBuilder.appendXmlChar(c: Char) {
     }
 }
 
+/**
+ * Whether [length] characters from [start] are ASCII hex digits. Both AAPT2 (`AppendUnicodeEscapeSequence` in
+ * frameworks/base/tools/aapt2/ResourceUtils.cpp) and Compose (`\\u[a-fA-F\d]{4}` in `handleSpecialCharacters`) accept
+ * only `0-9`, `a-f` and `A-F`; `Char.isDigit()` would also accept other Unicode digits such as U+0660.
+ */
 private fun String.isHex(start: Int, length: Int): Boolean =
-    start + length <= this.length && (start until start + length).all { this[it].isDigit() || this[it].lowercaseChar() in 'a'..'f' }
+    start + length <= this.length && (start until start + length).all { this[it] in '0'..'9' || this[it] in 'a'..'f' || this[it] in 'A'..'F' }

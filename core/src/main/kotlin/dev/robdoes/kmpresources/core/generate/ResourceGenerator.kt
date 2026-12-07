@@ -40,8 +40,9 @@ public data class PlannedResourceFile(
  * @property module the Gradle module.
  * @property platform the module's resource system.
  * @property files planned files, one per `values*` directory that has content.
- * @property unsupportedLocales locales that cannot be expressed as a folder qualifier on [platform]
- *   (e.g. `zh-Hant-TW` on Compose); nothing is generated for them.
+ * @property unsupportedLocales locales that get no folder on [platform]: a language subtag Compose cannot express or,
+ *   when the module's Compose Multiplatform is older than 1.12.0, a locale that needs a BCP 47 `values-b+…` folder;
+ *   nothing is generated for them.
  */
 public data class ModuleGenerationPlan(
     val module: ModulePath,
@@ -79,12 +80,17 @@ public object ResourceGenerator {
      *
      * @param moduleSourceSet the source set this module keeps its resources in (e.g. `androidMain` for a Kotlin
      *   Multiplatform library with Android resources). Entries without a [CatalogEntry.sourceSet] override go there.
+     * @param composeSupportsScripts whether the module's Compose Multiplatform version reads BCP 47 folders
+     *   (`values-b+zh+Hant`, `values-b+es+419`), see [ComposeVersions.supportsBcpFolders]. When `false`, such locales
+     *   are reported in [ModuleGenerationPlan.unsupportedLocales] instead of generated, because older Compose versions
+     *   stop the build with "contains unknown qualifier". Ignored for Android.
      */
     public fun plan(
         catalog: Catalog,
         module: ModulePath,
         platform: ResourcePlatform,
         moduleSourceSet: String = platform.defaultSourceSet,
+        composeSupportsScripts: Boolean = true,
     ): ModuleGenerationPlan {
         val entries = catalog.entries.values
             .filter { module in it.modules && catalog.defaultLocale in it.values }
@@ -94,7 +100,9 @@ public object ResourceGenerator {
         for (locale in catalog.locales) {
             val isDefault = locale == catalog.defaultLocale
             val folder = platform.valuesFolder(locale, isDefault)
-            if (folder == null) {
+            val needsNewerCompose = platform == ResourcePlatform.COMPOSE && !composeSupportsScripts &&
+                folder != null && folder.startsWith(ResourcePlatform.BCP_FOLDER_PREFIX)
+            if (folder == null || needsNewerCompose) {
                 unsupported += locale
                 continue
             }

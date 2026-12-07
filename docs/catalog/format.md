@@ -90,15 +90,37 @@ How a locale becomes a directory name depends on the module:
 | default locale | `values` | `values` |
 | `de` | `values-de` | `values-de` |
 | `de-DE` | `values-de-rDE` | `values-de-rDE` |
-| `zh-Hant-TW` | `values-b+zh+Hant+TW` | *not supported – skipped with a warning* |
-| `es-419` | `values-b+es+419` | *not supported – skipped with a warning* |
+| `zh-Hant` | `values-b+zh+Hant` | `values-b+zh+Hant` (Compose 1.12+) |
+| `zh-Hant-TW` | `values-b+zh+Hant+TW` | `values-b+zh+Hant+TW` (Compose 1.12+) |
+| `es-419` | `values-b+es+419` | `values-b+es+419` (Compose 1.12+) |
 
-For you this means: Compose modules get no file for such a locale, so users with that language see the default
-text; Android modules are not affected.
+Compose Multiplatform reads the BCP 47 form `values-b+…` for scripts and numeric regions since **1.12.0**
+([PR #5582](https://github.com/JetBrains/compose-multiplatform/pull/5582),
+[`GeneratedResClassSpec.kt`](https://github.com/JetBrains/compose-multiplatform/blob/master/gradle-plugins/compose/src/main/kotlin/org/jetbrains/compose/resources/GeneratedResClassSpec.kt)).
+Older Compose versions stop the build with *contains unknown qualifier* for such a folder. KMP Resources therefore
+reads the version of the module's `org.jetbrains.compose` Gradle plugin and, below 1.12.0, skips these locales for
+that module with an `unsupported-locale` warning that names the version (*… update to Compose 1.12+ …*); the app
+shows the default text for them, Android modules still get their folders. If the version cannot be determined (for
+example when the module does not apply `org.jetbrains.compose` itself), a current Compose (1.12+) is assumed.
+
+The IDE plugin cannot see a module's Compose version. It writes a `values-b+…` folder only into a Compose module that
+already has one (so its Compose reads them) and otherwise lists the locale as skipped; run `kmpResourcesSync` once and
+Gradle creates the folder if the module uses Compose 1.12+. `kmpResourcesCheck` cannot see the plugins of other
+modules either and follows the same rule (a warning, not an error); the module's own `checkKmpResources` uses the
+real version.
+
+Compose accepts only two- or three-letter
+language subtags, so a longer one is skipped for Compose modules (users see the default text); Android modules are not
+affected.
+
+A device locale with a script picks the folder with the same script and never one of another script: `zh-Hant-HK`
+gets `values-b+zh+Hant`, but not `values-b+zh+Hans`. The numeric region `419` is matched as written; `es-MX` does not
+fall back to `es-419`.
 
 **Prefer the plain language (`de`) over a region (`de-DE`)** unless you really ship regional variants. Compose
-Multiplatform looks for the exact language and region, then for the plain language, then uses the default values – it
-never falls back from `de-AT` to `de-DE`. With only `de-DE`, users in Austria or Switzerland see the default (e.g.
+Multiplatform looks for the exact language (and script) and region, then for the same language (and script) without
+region, then uses the default values – it never falls back from `de-AT` to `de-DE` or from `zh-Hant-HK` to
+`zh-Hant-TW`. With only `de-DE`, users in Austria or Switzerland see the default (e.g.
 English) texts. Android 7+ would fall back to `de-DE`, Compose does not. The validator reports this as
 `region-without-base-language`
 ([Compose source](https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/ResourceEnvironment.kt)).
@@ -122,8 +144,10 @@ Rules:
 - Module paths are Gradle project paths such as `:feature:timer:presentation`, or `:` for the root project.
 
 Which kind of id new entries get: the IDE uses `":module/name"` when the entry has exactly one module and a plain id
-otherwise; existing entries keep their id scheme when renamed. The [import](../gradle/import.md) uses a plain id when
-several modules have identical definitions of a name, and module-qualified ids for everything else.
+otherwise; existing entries keep their id scheme when renamed. The [import](../gradle/import.md) uses a plain id only when
+several modules define a name and all definitions are identical. Otherwise every entry gets a module-qualified id; in a
+name clash, modules with identical definitions still share one entry, whose id is qualified with the first of those
+modules (e.g. `":androidApp/title"` for `:androidApp` and `:feature:timer`).
 
 ## Entry fields
 
@@ -253,9 +277,9 @@ settings:
 
 | Setting | Default | Description |
 |---|---|---|
-| `layout` | `auto` | How the catalog is split over files, see [File layout](layout.md). |
-| `splitThreshold.maxEntries` | `500` | With `auto`: more entries than this switch to one file per locale. |
-| `splitThreshold.maxLocales` | `4` | With `auto`: more locales than this switch to one file per locale. |
+| `layout` | `auto` | How the catalog is split over files. `auto` picks the layout of a new catalog from the threshold and never switches an existing one, see [File layout](layout.md). |
+| `splitThreshold.maxEntries` | `500` | A catalog with more entries than this exceeds the threshold. With `auto`, a new catalog then starts with one file per locale; an existing catalog keeps its layout and gets a `split-recommended` warning. |
+| `splitThreshold.maxLocales` | `4` | The same for the number of locales, the default locale included. |
 | `defaultFileName` | `strings.xml` | File name for **newly created** resource files. Existing files keep their name (`string.xml`, `texts.xml`, …). Must end in `.xml`. |
 
 Build options such as the catalog location are configured in Gradle, see [Tasks and options](../gradle/tasks.md#configuration).
@@ -265,7 +289,8 @@ Build options such as the catalog location are configured in Gradle, see [Tasks 
 The writer produces deterministic output so that diffs and merges stay small:
 
 - entries sorted by id, modules sorted by path, locales in the order of `locales`, plural forms in CLDR order;
-- fields always in the same order, optional fields only when they differ from the default;
+- fields always in the same order; `type`, `modules` and `values` of an entry and the `settings` block are always
+  written (so every entry reads the same), the other optional fields only when they differ from the default;
 - every text as a double-quoted YAML string, so no YAML type coercion (`yes`, `no`, `null`, `1.0`) can change a
   translation;
 - `\n` line endings and a trailing newline.

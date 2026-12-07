@@ -36,11 +36,16 @@ internal class CatalogFiles(val baseFile: File) {
         if (!exists()) {
             return CatalogParseResult.Failure(listOf(CatalogProblem(baseFile.name, null, "Catalog file ${baseFile.path} does not exist")))
         }
-        return CatalogParser(fileNames).parse(
-            CatalogSource(baseFile.name, baseFile.readText()),
-            localeFiles.map { CatalogSource(it.name, it.readText()) },
-        )
+        return parse(readSources())
     }
+
+    /** Reads the base file followed by all locale files; the base file must exist. */
+    fun readSources(): List<CatalogSource> =
+        allFiles.map { CatalogSource(it.name, it.readText()) }
+
+    /** Parses [sources] as read by [readSources]: the base file first, then the locale files. */
+    fun parse(sources: List<CatalogSource>): CatalogParseResult =
+        CatalogParser(fileNames).parse(sources.first(), sources.drop(1))
 
     /** Parses the catalog or throws with a readable list of problems. */
     fun parseOrThrow(): Catalog = when (val result = parse()) {

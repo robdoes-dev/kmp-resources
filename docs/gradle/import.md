@@ -74,7 +74,7 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *Duplicate values* | Different names, same text; merge candidates. | no |
 | *Old escapes* | `\'` or `\"` in Compose files, which Compose shows literally. Imported unchanged; fix the text in the catalog. | no |
 | *Ignored via .kmpresourcesignore* | Files excluded by the ignore file. | no |
-| *Not imported* | Directories without locale qualifier, and files that also contain non-string resources (informational). | no |
+| *Not imported* | Directories without locale qualifier, e.g. `values-night` (informational). Files that also contain non-string resources are listed here too, but they block `--apply` (see [Blocking findings](#blocking-findings)). | no |
 
 ### Blocking findings
 
@@ -96,8 +96,11 @@ The report is printed to the console and written to `build/kmpResources/import-r
 
 With `--apply` and no blocking findings, the task:
 
-1. **backs up** every source file and an existing catalog to `build/kmpResources/backup/import-<timestamp>/`;
-2. **writes the catalog** in the layout that `settings.layout` (default `auto`) asks for;
+1. **backs up** every source file and an existing catalog to `build/kmpResources/backup/import-<timestamp>/`
+   (one sub folder per module path, `_root/` for the root project `:`, and `catalog/` for the old catalog);
+2. **writes the catalog** in the layout that `settings.layout` (default `auto`) asks for: a new catalog above the
+   [split threshold](../catalog/layout.md#choosing-the-layout) gets one file per locale, otherwise one file; a catalog
+   replaced with `--overwrite-catalog` keeps its layout;
 3. **consolidates** directories that contain several string files into one (keeping `strings.xml` if present);
 4. **takes over** the remaining files: they are rewritten with the KMP Resources marker, keeping their names. Their
    resources are unchanged – that is what the verification guarantees. Files excluded by `.kmpresourcesignore` are

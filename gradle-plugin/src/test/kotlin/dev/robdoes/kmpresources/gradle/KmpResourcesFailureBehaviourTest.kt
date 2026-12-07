@@ -84,16 +84,9 @@ class KmpResourcesFailureBehaviourTest {
     // ---------------------------------------------------------------------------------------------------------------
     // 1. Invalid catalog: the build that generates resources must fail and name the problem.
     //
-    // NOTE: these expectations CONTRADICT the current documentation, which promises the opposite:
-    //   docs/catalog/validation.md: "Syntax errors (invalid YAML, unknown fields, invalid ids, locales or module paths,
-    //     ...): the catalog cannot be read. Nothing is generated; every module keeps its current files."
-    //     "Generation itself never fails the build because of catalog content – use the check tasks to turn problems
-    //     into failures, for example in CI."
-    //   docs/gradle/tasks.md (generateKmpResources): "Never fails because of catalog content: if the catalog is
-    //     invalid or the module has errors, it is skipped with a warning and its files stay as they are."
-    // Only docs/catalog/format.md leans the other way: "an invalid catalog stops generation until it is fixed."
-    // The tests pin the requested new behaviour: an unreadable catalog fails generating builds loudly instead of
-    // silently building with stale resources. The docs above must change together with the implementation.
+    // Pins docs/catalog/validation.md ("Syntax errors … fail kmpResourcesSync, generateKmpResources and a build with
+    // generateOnBuild") and docs/gradle/tasks.md: an unreadable catalog fails generating builds loudly instead of
+    // silently building with stale resources.
     // ---------------------------------------------------------------------------------------------------------------
 
     @Test
@@ -268,8 +261,7 @@ class KmpResourcesFailureBehaviourTest {
     //     com.android.library, com.android.dynamic-feature" -> "src/<sourceSet>/res/values*/".
     //     "Without existing files, Android resources of a Kotlin Multiplatform module go to androidMain (if there is
     //     no main)". Escaping for Android: "' and \" -> \' and \"" (Compose: "unchanged").
-    // NOTE: com.android.kotlin.multiplatform.library is NOT in the documented list. These tests pin the requested
-    // behaviour; the docs table needs the plugin id added.
+    //   The same table lists com.android.kotlin.multiplatform.library (resources in androidMain).
     //
     // AGP is not downloaded: an included build provides an empty plugin under the same id. Detection by plugin id
     // (and the absence of any resource directory on disk) is what the tests exercise.

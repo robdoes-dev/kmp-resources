@@ -1,5 +1,7 @@
 package dev.robdoes.kmpresources.core.yaml
 
+import dev.robdoes.kmpresources.core.model.Catalog
+import dev.robdoes.kmpresources.core.model.LayoutMode
 import dev.robdoes.kmpresources.core.model.LocaleTag
 
 /**
@@ -23,13 +25,32 @@ public enum class CatalogLayout {
     ;
 
     public companion object {
-        /** The layout [catalog] should be written in according to its [CatalogSettings.layout]. */
-        public fun of(catalog: dev.robdoes.kmpresources.core.model.Catalog): CatalogLayout = when (catalog.settings.layout) {
-            dev.robdoes.kmpresources.core.model.LayoutMode.INLINE -> INLINE
-            dev.robdoes.kmpresources.core.model.LayoutMode.SPLIT -> SPLIT
-            dev.robdoes.kmpresources.core.model.LayoutMode.AUTO ->
-                if (catalog.settings.splitThreshold.isExceededBy(catalog)) SPLIT else INLINE
+        /**
+         * The layout [catalog] is written in.
+         *
+         * An explicit `layout: inline` or `layout: split` always wins. With `layout: auto` an existing catalog keeps
+         * the layout it is stored in ([existing]), so crossing the split threshold never creates or deletes locale
+         * files on its own; the validator recommends the switch instead (`split-recommended` / `merge-recommended`).
+         * Only a catalog without files yet ([existing] `== null`, e.g. created by the import) picks its layout from
+         * the threshold ([bySize]).
+         *
+         * @param existing the layout the catalog is currently stored in, or `null` if it has no files yet.
+         */
+        public fun resolve(catalog: Catalog, existing: CatalogLayout?): CatalogLayout = when (catalog.settings.layout) {
+            LayoutMode.INLINE -> INLINE
+            LayoutMode.SPLIT -> SPLIT
+            LayoutMode.AUTO -> existing ?: bySize(catalog)
         }
+
+        /** The layout of a catalog that has no files yet: [resolve] without an existing layout. */
+        public fun initial(catalog: Catalog): CatalogLayout = resolve(catalog, existing = null)
+
+        /**
+         * The layout that fits the size of [catalog] according to its split threshold: [SPLIT] above it, [INLINE]
+         * otherwise. Ignores the `layout` setting.
+         */
+        public fun bySize(catalog: Catalog): CatalogLayout =
+            if (catalog.settings.splitThreshold.isExceededBy(catalog)) SPLIT else INLINE
     }
 }
 

@@ -1,6 +1,6 @@
 package dev.robdoes.kmpresources.catalog.ignore
 
-import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
+import dev.robdoes.kmpresources.error.catchingFailures
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
@@ -13,7 +13,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import dev.robdoes.kmpresources.core.ignore.IgnoreRules
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import java.nio.file.Path

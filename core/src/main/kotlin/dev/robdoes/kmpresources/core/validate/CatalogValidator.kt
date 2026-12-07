@@ -20,7 +20,7 @@ import dev.robdoes.kmpresources.core.yaml.CatalogProblem.Severity.WARNING
  *
  * @property modulePlatforms the resource platform of every module of the build; `null` if unknown, in which case
  *   module existence and platform-specific checks are skipped.
- * @property layout the layout the catalog is stored in, used for the split recommendation.
+ * @property layout the layout the catalog is stored in, used for the split and merge recommendations.
  */
 public data class ValidationContext(
     val modulePlatforms: Map<ModulePath, ResourcePlatform>? = null,
@@ -55,10 +55,19 @@ public class CatalogValidator(
         public const val UNSUPPORTED_LOCALE: String = "unsupported-locale"
         public const val NON_TRANSLATABLE_TRANSLATED: String = "non-translatable-has-translations"
         public const val SPLIT_RECOMMENDED: String = "split-recommended"
+        public const val MERGE_RECOMMENDED: String = "merge-recommended"
         public const val SUSPECTED_RENAME: String = "suspected-rename"
         public const val LITERAL_ESCAPE: String = "literal-escape"
         public const val COMPOSE_UNSUPPORTED_PLACEHOLDER: String = "compose-unsupported-placeholder"
         public const val REGION_WITHOUT_LANGUAGE: String = "region-without-base-language"
+    }
+
+    private companion object {
+        /** Gradle task that rewrites the catalog with one file per locale (named in `split-recommended`). */
+        const val SPLIT_TASK = "kmpResourcesSplit"
+
+        /** Gradle task that rewrites the catalog into the base file (named in `merge-recommended`). */
+        const val MERGE_TASK = "kmpResourcesMerge"
     }
 
     /** Runs all checks on [catalog]. */
@@ -77,6 +86,25 @@ public class CatalogValidator(
                 problem
             }
         }
+    }
+
+    /**
+     * The Compose-specific warnings ([Codes.COMPOSE_UNSUPPORTED_PLACEHOLDER], [Codes.REGION_WITHOUT_LANGUAGE]) for
+     * [composeModules], the modules known to use Compose Multiplatform resources.
+     *
+     * For callers that know the platform of some modules only, such as a Gradle task that sees just its own project.
+     * [validate] reports the same problems when it gets the platforms of all modules. Every problem is scoped to the
+     * Compose modules it concerns, so a per-module report can filter by module. [Codes.UNSUPPORTED_LOCALE] is not
+     * included: a Gradle task reports it itself with the module's Compose version.
+     */
+    public fun composeProblems(catalog: Catalog, composeModules: Collection<ModulePath>): List<CatalogProblem> {
+        val modules = catalog.modules.filter { it in composeModules }
+        if (modules.isEmpty()) return emptyList()
+        val context = ValidationContext(modulePlatforms = modules.associateWith { ResourcePlatform.COMPOSE })
+        val problems = mutableListOf<CatalogProblem>()
+        catalog.entries.values.forEach { checkComposePlaceholders(it, context, problems) }
+        checkRegionsWithoutLanguage(catalog, modules, problems)
+        return problems.map { if (it.modules.isEmpty()) it.copy(modules = modules) else it }
     }
 
     /**
@@ -291,7 +319,7 @@ public class CatalogValidator(
             .forEach { locale ->
                 problems += CatalogProblem(
                     fileNames.baseFileName, null,
-                    "Locale '$locale' cannot be expressed as a Compose Multiplatform resource qualifier (only language and 2-letter region are supported); it is skipped for ${composeModules.joinToString()}, which show the default text instead",
+                    "Locale '$locale' cannot be expressed as a Compose Multiplatform resource qualifier (the language must have 2 or 3 letters); it is skipped for ${composeModules.joinToString()}, which show the default text instead",
                     WARNING, code = Codes.UNSUPPORTED_LOCALE,
                 )
             }
@@ -299,37 +327,72 @@ public class CatalogValidator(
     }
 
     /**
-     * Compose Multiplatform resolves a locale as exact language + region, else the same language without region, else
-     * the unqualified default values (`filterByLocale` / `filterBy` in
+     * Compose Multiplatform resolves a locale as exact language (+ script) + region, else the same language (+ script)
+     * without region, else the unqualified default values. It never falls back from one region to another and never
+     * crosses scripts (`filterByLocales` / `filterByLocale` in
      * https://github.com/JetBrains/compose-multiplatform/blob/master/components/resources/library/src/commonMain/kotlin/org/jetbrains/compose/resources/ResourceEnvironment.kt).
-     * A region locale (`de-DE`) without its plain language (`de`) therefore gives other regions (`de-AT`) the default
-     * texts. No warning when the language equals the default locale's language: the default values already are it.
+     * A region locale (`de-DE`, `zh-Hant-TW`) without a region-less parent (`de`; `zh-Hant` or `zh`) therefore gives
+     * other regions (`de-AT`, `zh-Hant-HK`) the default texts. No warning when the language equals the default
+     * locale's language: the default values already are it.
      */
     private fun checkRegionsWithoutLanguage(catalog: Catalog, composeModules: List<ModulePath>, problems: MutableList<CatalogProblem>) {
         val tags = catalog.locales.map { it.value }.toSet()
         catalog.locales
-            .filter { it != catalog.defaultLocale && it.value != it.language }
+            .filter { it != catalog.defaultLocale && hasRegion(it) }
             .filter { ResourcePlatform.COMPOSE.valuesFolder(it, isDefault = false) != null }
-            .filter { it.language != catalog.defaultLocale.language && it.language !in tags }
+            .filter { it.language != catalog.defaultLocale.language && fallbackParents(it).none { parent -> parent in tags } }
             .forEach { locale ->
+                val parents = fallbackParents(locale)
                 problems += CatalogProblem(
                     fileNames.baseFileName, null,
-                    "Locale '$locale' has a region but the catalog has no plain '${locale.language}'. Compose Multiplatform does not fall " +
-                        "back between regions, so other '${locale.language}' regions show the default text in ${composeModules.joinToString()}. " +
-                        "Add the locale '${locale.language}'.",
+                    "Locale '$locale' has a region but the catalog has no plain '${parents.joinToString("' or '")}'. Compose " +
+                        "Multiplatform does not fall back between regions, so other '${parents.first()}' regions show the default " +
+                        "text in ${composeModules.joinToString()}. Add the locale '${parents.first()}'.",
                     WARNING, code = Codes.REGION_WITHOUT_LANGUAGE,
                 )
             }
     }
 
-    /** Only an explicit `layout: inline` gets a recommendation; `auto` splits by itself when writing. */
+    /** `true` if [locale] ends with a region subtag (two letters or three digits), e.g. `de-DE`, `zh-Hant-TW`, `es-419`. */
+    private fun hasRegion(locale: LocaleTag): Boolean {
+        val parts = locale.value.split('-')
+        val last = parts.last()
+        return parts.size > 1 && (last.length == 2 || (last.length == 3 && last.all(Char::isDigit)))
+    }
+
+    /**
+     * Region-less locales Compose falls back to for [locale] (which has a region), most specific first: `zh-Hant` and
+     * `zh` for `zh-Hant-TW`, `de` for `de-DE`.
+     */
+    private fun fallbackParents(locale: LocaleTag): List<String> {
+        val parts = locale.value.split('-').dropLast(1)
+        return if (parts.size == 2) listOf(parts.joinToString("-"), parts[0]) else listOf(parts[0])
+    }
+
+    /**
+     * Recommends switching the on-disk layout when the split threshold says the other layout fits better. The layout
+     * is never switched automatically (that would produce unexpected diffs), so the warning names the Gradle task that
+     * does it:
+     * - stored inline (with `layout: inline` or `auto`) and above the threshold → `split-recommended`;
+     * - stored split with `layout: auto` and within the threshold → `merge-recommended`. An explicit `layout: split`
+     *   is a deliberate choice and gets no recommendation.
+     */
     private fun checkSplit(catalog: Catalog, context: ValidationContext, problems: MutableList<CatalogProblem>) {
-        if (context.layout != CatalogLayout.INLINE || catalog.settings.layout != LayoutMode.INLINE) return
-        if (catalog.settings.splitThreshold.isExceededBy(catalog)) {
-            problems += CatalogProblem(
+        val mode = catalog.settings.layout
+        val threshold = catalog.settings.splitThreshold
+        val exceeded = threshold.isExceededBy(catalog)
+        val size = "The catalog has ${catalog.entries.size} keys and ${catalog.locales.size} locales " +
+            "(split threshold: at most ${threshold.maxEntries} keys and ${threshold.maxLocales} locales per file)"
+        when {
+            context.layout == CatalogLayout.INLINE && mode != LayoutMode.SPLIT && exceeded -> problems += CatalogProblem(
                 fileNames.baseFileName, null,
-                "The catalog has ${catalog.entries.size} keys and ${catalog.locales.size} locales; consider 'layout: split' or 'layout: auto' in its settings",
+                "$size; one file per locale is recommended. Run './gradlew $SPLIT_TASK' to split it",
                 WARNING, code = Codes.SPLIT_RECOMMENDED,
+            )
+            context.layout == CatalogLayout.SPLIT && mode == LayoutMode.AUTO && !exceeded -> problems += CatalogProblem(
+                fileNames.baseFileName, null,
+                "$size; a single file is recommended. Run './gradlew $MERGE_TASK' to merge the locale files",
+                WARNING, code = Codes.MERGE_RECOMMENDED,
             )
         }
     }

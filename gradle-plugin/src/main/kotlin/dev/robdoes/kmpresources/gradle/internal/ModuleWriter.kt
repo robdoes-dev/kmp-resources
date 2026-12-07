@@ -1,12 +1,16 @@
 package dev.robdoes.kmpresources.gradle.internal
 
-import dev.robdoes.kmpresources.core.generate.ExistingXmlFile
 import dev.robdoes.kmpresources.core.generate.ModuleGenerationPlan
-import dev.robdoes.kmpresources.core.generate.TargetDecision
-import dev.robdoes.kmpresources.core.generate.XmlTargetResolver
+import dev.robdoes.kmpresources.core.generate.ModuleSync
+import dev.robdoes.kmpresources.core.generate.ModuleXmlFile
+import dev.robdoes.kmpresources.core.generate.SyncAction
+import dev.robdoes.kmpresources.core.generate.SyncOptions
+import dev.robdoes.kmpresources.core.ignore.IgnoreRules
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
-import dev.robdoes.kmpresources.core.xml.ResourceXml
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * Outcome of [ModuleWriter.apply] for one module.
@@ -28,11 +32,10 @@ internal data class ModuleWriteReport(
 /**
  * Applies a [ModuleGenerationPlan] to a module directory on disk.
  *
- * Safety rules:
- * - only files carrying the KMP Resources marker are written or deleted ([XmlTargetResolver]),
- * - files edited by hand since generation are left alone unless [overwriteModified] is set,
+ * What happens to each file is decided by core's [ModuleSync] (shared with the IDE); this class only reads the files
+ * and carries the decision out with `java.io`:
  * - every file is copied to [backupDir] before it is overwritten or deleted,
- * - files are only rewritten when their semantic content changes, so Compose / AGP tasks stay up to date.
+ * - files are written to a temporary file first and then renamed (atomic write).
  *
  * @property moduleDir the module's project directory.
  * @property platform the module's resource platform.
@@ -59,110 +62,79 @@ internal class ModuleWriter(
         val unchanged = mutableListOf<String>()
         val deleted = mutableListOf<String>()
         val skipped = mutableListOf<String>()
-        val targeted = mutableSetOf<File>()
+        val files = moduleXmlFiles(moduleDir, platform, ignore)
+        val options = SyncOptions(defaultFileName, overwriteModified, adoptExisting)
 
-        for (planned in plan.files) {
-            val dir = File(moduleDir, planned.relativeDir)
-            val (ignoredFiles, managedFiles) = xmlFiles(dir).partition { ignore?.isIgnored(it) == true }
-            val duplicates = duplicatesWithIgnored(planned.elements, ignoredFiles)
-            if (duplicates.isNotEmpty()) {
-                skipped += "${relative(dir)}: ${duplicates.joinToString()} also exist in ignored file(s) " +
-                    "${ignoredFiles.joinToString { it.name }} (${dev.robdoes.kmpresources.core.ignore.IgnoreRules.FILE_NAME}); " +
+        for (action in ModuleSync.decide(plan, files, catalogFileName, options)) {
+            val file = File(moduleDir, action.path)
+            when (action) {
+                is SyncAction.Write -> {
+                    if (action.replacesExisting) backup(file)
+                    write(file, action.content)
+                    written += action.path
+                }
+                is SyncAction.Unchanged -> unchanged += action.path
+                is SyncAction.Delete -> {
+                    backup(file)
+                    file.delete()
+                    deleted += action.path
+                }
+                is SyncAction.IgnoredDuplicates -> skipped +=
+                    "${action.path}: ${action.names.joinToString()} also exist in ignored file(s) " +
+                    "${action.ignoredFiles.joinToString()} (${IgnoreRules.FILE_NAME}); " +
                     "the directory is not generated to avoid duplicate resources"
-                targeted += managedFiles
-                continue
-            }
-            val existing = managedFiles.map { ExistingXmlFile(it.name, it.readText()) }
-            val decision = XmlTargetResolver.resolve(existing, platform, defaultFileName, adoptExisting)
-            // A skipped directory is left exactly as it is: its generated files must not be cleaned up as orphans below.
-            if (decision !is TargetDecision.Create && decision !is TargetDecision.Update) targeted += managedFiles
-            when (decision) {
-                is TargetDecision.Create -> {
-                    val file = File(dir, decision.fileName)
-                    write(file, planned.render(platform, catalogFileName))
-                    written += relative(file)
-                    targeted += file
-                }
-                is TargetDecision.Update -> {
-                    val file = File(dir, decision.fileName)
-                    targeted += file
-                    val currentMarker = ResourceXml.readMarker(file.readText())
-                    when {
-                        // A hand edit that has meanwhile been moved into the catalog matches the plan: rewrite to refresh the marker.
-                        decision.modifiedByHand && !overwriteModified && decision.currentHash != planned.hash -> skipped +=
-                            "${relative(file)} was edited by hand since it was generated. Move the change into the catalog " +
-                            "(KMP Resources tool window in the IDE) or rerun with -PkmpResources.overwriteModified=true to discard it."
-                        decision.currentHash == planned.hash && currentMarker?.hash == planned.hash -> unchanged += relative(file)
-                        else -> {
-                            backup(file)
-                            write(file, planned.render(platform, catalogFileName))
-                            written += relative(file)
-                        }
-                    }
-                }
-                is TargetDecision.AdoptionRequired -> skipped +=
-                    "${relative(File(dir, decision.fileName))} contains hand-written string resources. Run " +
+                is SyncAction.ModifiedByHand -> skipped +=
+                    "${action.path} was edited by hand since it was generated. Move the change into the catalog " +
+                    "(KMP Resources tool window in the IDE) or rerun with -PkmpResources.overwriteModified=true to discard it."
+                is SyncAction.AdoptionRequired -> skipped +=
+                    "${action.path} contains hand-written string resources. Run " +
                     "'./gradlew kmpResourcesImport' to move them into the catalog; the file is not touched until then."
-                is TargetDecision.Conflict -> skipped +=
-                    "${relative(dir)} contains several string resource files (${decision.fileNames.joinToString()}). " +
+                is SyncAction.Conflict -> skipped +=
+                    "${action.path} contains several string resource files (${action.fileNames.joinToString()}). " +
                     "Keep string resources in a single file per directory to avoid duplicate resources."
-                is TargetDecision.Unreadable -> skipped +=
-                    "${relative(File(dir, decision.fileName))} could not be parsed: ${decision.reason}"
+                is SyncAction.Unreadable -> skipped += "${action.path} could not be parsed: ${action.reason}"
+                is SyncAction.OrphanModified -> skipped +=
+                    "${action.path} is no longer produced by the catalog but was edited by hand; delete it manually."
             }
-        }
-
-        // Generated files that the catalog no longer produces (removed locale, module removed from an entry, …).
-        for (file in generatedFiles()) {
-            if (file in targeted || ignore?.isIgnored(file) == true) continue
-            val content = runCatching { ResourceXml.read(file.readText(), platform) }.getOrNull()
-            if (content == null || (content.isModifiedSinceGeneration && !overwriteModified)) {
-                skipped += "${relative(file)} is no longer produced by the catalog but was edited by hand; delete it manually."
-                continue
-            }
-            backup(file)
-            file.delete()
-            deleted += relative(file)
         }
         return ModuleWriteReport(written, unchanged, deleted, skipped)
     }
 
-    /** All generated (marker-carrying) XML files in the module's `values*` directories of this platform. */
-    private fun generatedFiles(): List<File> =
-        File(moduleDir, "src").listFiles { f -> f.isDirectory }.orEmpty()
-            .map { File(it, platform.resourceDirName) }
-            .flatMap { resDir -> resDir.listFiles { f -> f.isDirectory && f.name.startsWith(ResourcePlatform.VALUES) }.orEmpty().toList() }
-            .flatMap(::xmlFiles)
-            .filter { ResourceXml.readMarker(it.readText()) != null }
-
-    /** Names of planned elements that also exist (same type) in one of [ignoredFiles]. */
-    private fun duplicatesWithIgnored(planned: List<dev.robdoes.kmpresources.core.xml.XmlResourceElement>, ignoredFiles: List<File>): List<String> {
-        if (ignoredFiles.isEmpty()) return emptyList()
-        val ignoredKeys = ignoredFiles.flatMap { file ->
-            runCatching { ResourceXml.read(file.readText(), platform).elements }.getOrDefault(emptyList())
-        }.map { it.type to it.name.replace('.', '_') }.toSet()
-        return planned.filter { (it.type to it.name.replace('.', '_')) in ignoredKeys }.map { it.name }.sorted()
-    }
-
-    private fun xmlFiles(dir: File): List<File> =
-        dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty().sortedBy { it.name }
-
     private fun write(file: File, content: String) {
         file.parentFile.mkdirs()
         // Write to a temporary file first so an interrupted build never leaves a half-written resource file.
+        // The temporary file lives in the same directory, so the move is a rename on the same file system. It replaces
+        // an existing file atomically, also on Windows (where File.renameTo cannot replace one).
         val tmp = File(file.parentFile, ".${file.name}.kmpres.tmp")
-        tmp.writeText(content)
-        if (!tmp.renameTo(file)) {
-            file.writeText(content)
+        try {
+            tmp.writeText(content)
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                // Only file systems without atomic rename (rare); the content is complete in tmp, so this is still safe
+                // from half-written files, only not from a crash between delete and move.
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
             tmp.delete()
         }
     }
 
     private fun backup(file: File) {
         if (!file.isFile) return
-        val target = File(backupDir, relative(file))
+        val target = BackupPaths.resolveInside(backupDir, file.relativeTo(moduleDir).invariantSeparatorsPath)
         target.parentFile.mkdirs()
         file.copyTo(target, overwrite = true)
     }
-
-    private fun relative(file: File): String = file.relativeTo(moduleDir).invariantSeparatorsPath
 }
+
+/**
+ * All `*.xml` files in the `src/<sourceSet>/<resourceDir>/values*` directories of [platform] in [moduleDir], read for
+ * [ModuleSync]. Files excluded by [ignore] are marked as ignored.
+ */
+internal fun moduleXmlFiles(moduleDir: File, platform: ResourcePlatform, ignore: IgnoreSupport?): List<ModuleXmlFile> =
+    File(moduleDir, "src").listFiles { f -> f.isDirectory }.orEmpty().sortedBy { it.name }
+        .map { File(it, platform.resourceDirName) }
+        .flatMap { resDir -> resDir.listFiles { f -> f.isDirectory && f.name.startsWith(ResourcePlatform.VALUES) }.orEmpty().sortedBy { it.name } }
+        .flatMap { dir -> dir.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty().sortedBy { it.name } }
+        .map { ModuleXmlFile(it.relativeTo(moduleDir).invariantSeparatorsPath, it.readText(), ignore?.isIgnored(it) == true) }

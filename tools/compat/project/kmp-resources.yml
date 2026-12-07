@@ -1,0 +1,114 @@
+# KMP Resources catalog – single source of truth for string resources. Edit via the KMP Resources IDE plugin.
+# Compatibility test catalog: every entry goes to the Android app (assembleDebug lets AGP/AAPT2 compile and link
+# the generated XML) and to the Compose Multiplatform module (accessors must compile). Keep the tricky values.
+schemaVersion: 1
+defaultLocale: en-US
+locales:
+  - en-US
+  - de
+  # Script locale: values-b+zh+Hant. Compose Multiplatform reads it since 1.12.0; for older Compose (the 1.7.3 row)
+  # the plugin must skip it for :shared with a warning, so the build still passes.
+  - zh-Hant
+settings:
+  layout: auto
+  splitThreshold:
+    maxEntries: 500
+    maxLocales: 4
+  defaultFileName: "strings.xml"
+strings:
+  apostrophe:
+    type: string
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "Don't stop"
+      de: "Geht's los?"
+      zh-Hant: "別停"
+  brand:
+    type: string
+    translatable: false
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "Compat's \"App\""
+  greeting:
+    type: string
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "Hello %1$s, you have %2$d new messages"
+      de: "Hallo %1$s, du hast %2$d neue Nachrichten"
+      zh-Hant: "%1$s 你好，你有 %2$d 則新訊息"
+  lint_ignored:
+    type: string
+    xmlAttributes:
+      "tools:ignore": "MissingTranslation"
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "Only in English"
+  minutes:
+    type: plural
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US:
+        one: "%1$d minute"
+        other: "%1$d minutes – it's \"many\""
+      de:
+        one: "%1$d Minute"
+        other: "%1$d Minuten"
+  of_count:
+    type: string
+    formatted: false
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "%s of %s"
+      de: "%s von %s"
+  percent:
+    type: string
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "100%% sure"
+      de: "Zu 100%% sicher"
+  quotes:
+    type: string
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "  Say \"hello\"\nto 100 people  "
+      de: "Sag „Hallo“ und \"Hi\""
+  starts_with_at:
+    type: string
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US: "@username"
+      de: "?wirklich"
+  weekdays:
+    type: array
+    modules:
+      - ":androidApp"
+      - ":shared"
+    values:
+      en-US:
+        - "Mon"
+        - "Tue's"
+        - "@wed"
+        - " thu "
+      de:
+        - "Mo"
+        - "Di"
+        - "Mi"
+        - "Do"
