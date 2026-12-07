@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc.2]
+
+Second release candidate for 2.1.0: fixes from a review of rc.1. The translation import follows the XLIFF `state`,
+check and generation run in a fixed order, the IDE updates the Compose accessors without a project sync, and the
+strings.xml import blocks plural and array content it cannot keep.
+
 ### Added
 
 - **`kmpResourcesTranslationImport --accept-identical`** applies targets that equal their source text, for texts such
@@ -343,7 +349,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.1...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.2...HEAD
+[2.1.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.1...2.1.0-rc.2
 [2.1.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1...2.1.0-rc.1
 [2.0.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...2.0.1
 [2.0.1-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...2.0.1-rc.1
