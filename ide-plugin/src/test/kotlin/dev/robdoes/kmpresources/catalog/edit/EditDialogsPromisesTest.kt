@@ -175,7 +175,9 @@ internal class EditDialogsPromisesTest : BasePlatformTestCase() {
         // Space on the selected row toggles its checkbox, like a user unchecking it.
         list.selectedIndex = items.indexOf(gone)
         val space = KeyEvent(list, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, ' ')
-        list.keyListeners.forEach { it.keyTyped(space) }
+        // Only CheckBoxList's own listener: the Swing look-and-feel listener asks the toolkit for the menu shortcut key,
+        // which throws HeadlessException on a headless CI runner.
+        list.keyListeners.filterNot { it.javaClass.name.startsWith("javax.swing.") }.forEach { it.keyTyped(space) }
 
         assertEquals(listOf(app), chooser.result)
     }

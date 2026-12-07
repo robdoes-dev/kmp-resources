@@ -110,7 +110,9 @@ internal class SettingsPagePromisesTest : BasePlatformTestCase() {
         fun toggle(path: String) {
             list.selectedIndex = paths().indexOf(path)
             val space = KeyEvent(list, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, ' ')
-            list.keyListeners.forEach { it.keyTyped(space) }
+            // Only CheckBoxList's own listener: the Swing look-and-feel listener asks the toolkit for the menu shortcut key,
+            // which throws HeadlessException on a headless CI runner.
+            list.keyListeners.filterNot { it.javaClass.name.startsWith("javax.swing.") }.forEach { it.keyTyped(space) }
         }
     }
 
