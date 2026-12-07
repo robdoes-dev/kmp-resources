@@ -39,9 +39,15 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
   hand is left alone and reported in a notification. No Gradle run is needed for that, so the configuration cache
   stays valid.
 - Gradle is only started when the IDE cannot do the work itself:
-    - a **Gradle project sync** when the names of a Compose Multiplatform module change (new, renamed or removed
-      entries). The Compose plugin regenerates its `Res.*` accessors during the IDE sync. Changed texts need no sync.
-      Android `R` fields follow without Gradle.
+    - the Compose accessor tasks when the names of a Compose Multiplatform module change (new, renamed or removed
+      entries). Gradle runs only the accessor tasks of the changed modules (`generateResourceAccessorsFor<SourceSet>`,
+      for example `:app:generateResourceAccessorsForCommonMain`), without project properties, so the configuration
+      cache stays valid. By default the edits are batched: one run 1.5 s after the last edit, for all modules changed
+      in the meantime (see [Settings](settings.md#editing)). Only one run is in flight at a time; edits made during a
+      run start one more run when it ends. A Gradle project sync is used only if a module has no generated accessors
+      yet, the run fails, or the set of accessor files changes (Compose writes one file per 100 resources, and its
+      resource collectors list these files). Changed texts need no Gradle run. Android `R` fields follow without
+      Gradle.
     - `kmpResourcesSync -Pmod=…` for modules the IDE cannot generate: a module without any generated file yet (for
       example the first entry of a new module) or a module whose directory the IDE does not know. Whether a module
       uses Compose or Android resources depends on the Gradle plugins it applies, which the IDE does not see. The IDE

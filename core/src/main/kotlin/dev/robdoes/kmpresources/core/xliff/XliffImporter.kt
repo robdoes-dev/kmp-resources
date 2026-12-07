@@ -11,8 +11,10 @@ import dev.robdoes.kmpresources.core.validate.CatalogValidator
  *
  * @property locale the locale the translations belong to; `null` takes the file's `target-language`.
  * @property addLocale add the locale to the catalog if it is not declared yet; otherwise an unknown locale is an error.
+ * @property acceptIdentical also apply targets that equal their source text without a confirming state (see
+ *   [XliffImportReport.identicalToSource]), for texts that really are the same in both languages ("OK", brand names).
  */
-public data class XliffImportOptions(val locale: LocaleTag? = null, val addLocale: Boolean = false)
+public data class XliffImportOptions(val locale: LocaleTag? = null, val addLocale: Boolean = false, val acceptIdentical: Boolean = false)
 
 /**
  * What an import would change, per entry id unless noted otherwise.
@@ -20,7 +22,8 @@ public data class XliffImportOptions(val locale: LocaleTag? = null, val addLocal
  * @property added entries that get a translation for the locale for the first time.
  * @property changed entries whose translation changes.
  * @property unchanged entries whose translation stays the same.
- * @property untranslated unit keys with an empty or missing `<target>`; they never remove a translation.
+ * @property untranslated unit keys with an empty or missing `<target>`, or whose `state` says the text is not translated
+ *   yet (`new`, `needs-translation`, `needs-l10n`; see [XliffTargetState]); they never change a translation.
  * @property unknownIds unit keys that match no catalog entry, plural form or array item.
  * @property sourceChanged entries whose `<source>` differs from the current default-locale text, i.e. the text
  *   changed after the export; not applied, the translation must be checked first.
@@ -31,6 +34,11 @@ public data class XliffImportOptions(val locale: LocaleTag? = null, val addLocal
  * @property unsupportedMarkup entries whose target uses inline codes (`<x/>`, `<bx/>`, `<ex/>`) that cannot be turned
  *   back into text; not applied.
  * @property duplicateUnits unit keys that occur more than once; only the first occurrence is used.
+ * @property needsReview unit keys whose target is marked as translated but not reviewed (`needs-review-translation`,
+ *   `needs-review-l10n`); applied, listed so the user can check them.
+ * @property identicalToSource unit keys whose target equals the source text without a confirming state
+ *   (`translated`, `final`, `signed-off` or `approved="yes"`); probably filled with the source by the tool, not
+ *   applied unless [XliffImportOptions.acceptIdentical] is set.
  * @property localeAdded whether the locale is added to the catalog.
  */
 public data class XliffImportReport(
@@ -45,6 +53,8 @@ public data class XliffImportReport(
     val incomplete: List<String> = emptyList(),
     val unsupportedMarkup: List<String> = emptyList(),
     val duplicateUnits: List<String> = emptyList(),
+    val needsReview: List<String> = emptyList(),
+    val identicalToSource: List<String> = emptyList(),
     val localeAdded: Boolean = false,
 ) {
     /** Whether applying the import changes the catalog. */
@@ -52,7 +62,8 @@ public data class XliffImportReport(
 
     /** Entries or units that were found but not applied. */
     val skippedCount: Int
-        get() = unknownIds.size + sourceChanged.size + formatMismatches.size + notTranslatable.size + incomplete.size + unsupportedMarkup.size
+        get() = unknownIds.size + sourceChanged.size + formatMismatches.size + notTranslatable.size + incomplete.size + unsupportedMarkup.size +
+            identicalToSource.size
 }
 
 /**
@@ -70,8 +81,11 @@ public data class XliffImportResult(val catalog: Catalog, val locale: LocaleTag,
  *
  * Only translations of one non-default locale are changed; ids, metadata and the default locale are never touched.
  * Units are matched by `resname`, falling back to `id` (see [XliffUnit.key] and [XliffUnits]). An empty target is
- * "not translated yet" and never deletes a translation. A plural keeps forms the file does not contain, an array takes
- * missing items from the existing translation. Entries are skipped (and reported) when their source text changed
+ * "not translated yet" and never deletes a translation; so is a target whose XLIFF 1.2 `state` says the text is not
+ * translated yet, and a target that equals its source without a confirming state is held back as probably filled by
+ * the tool (see [XliffTargetState] for the mapping of every state value). These rules apply per unit, so per plural
+ * form and per array item. A plural keeps forms the file does not contain, an array takes missing items from the
+ * existing translation. Entries are skipped (and reported) when their source text changed
  * since the export, their format arguments do not match the default locale, or they are not translatable.
  *
  * Stateless and thread-safe.
@@ -104,7 +118,8 @@ public object XliffImporter {
         val duplicates = mutableListOf<String>()
         val untranslated = mutableListOf<String>()
         val unknown = mutableListOf<String>()
-        // Units with a non-empty target, grouped by entry id, with their parsed suffix.
+        val identical = mutableListOf<String>()
+        // Units with a usable target, grouped by entry id, with their parsed suffix.
         val byEntry = linkedMapOf<String, MutableList<Pair<String?, XliffUnit>>>()
         document.files.flatMap { it.units }.forEach { unit ->
             if (!seen.add(unit.key)) {
@@ -112,9 +127,15 @@ public object XliffImporter {
                 return@forEach
             }
             val address = resolve(catalog, unit.key, locale)
+            val state = XliffTargetState.of(unit)
             when {
                 address == null -> unknown += unit.key
-                unit.target.isNullOrEmpty() -> if (unit.translate) untranslated += unit.key
+                unit.target.isNullOrEmpty() || state == XliffTargetState.NOT_TRANSLATED -> if (unit.translate) untranslated += unit.key
+                // Tools fill untranslated units with the source text (Crowdin does by default); only a confirming state
+                // or the user's --accept-identical makes such a target a translation. Inline codes that cannot be restored
+                // are not part of the compared text, so those units are left to the unsupported-markup report.
+                unit.target == unit.source && unit.unsupportedMarkup.isEmpty() && state != XliffTargetState.CONFIRMED &&
+                    !options.acceptIdentical -> identical += unit.key
                 else -> byEntry.getOrPut(address.entryId) { mutableListOf() } += address.suffix to unit
             }
         }
@@ -127,6 +148,7 @@ public object XliffImporter {
         val notTranslatable = mutableListOf<String>()
         val incomplete = mutableListOf<String>()
         val unsupported = mutableListOf<String>()
+        val needsReview = mutableListOf<String>()
         val newValues = linkedMapOf<String, ResourceValue>()
 
         byEntry.forEach { (id, units) ->
@@ -155,6 +177,9 @@ public object XliffImporter {
                                 entry.values[locale] != value -> { changed += id; newValues[id] = value }
                                 else -> unchanged += id
                             }
+                            if (mismatch == null) {
+                                needsReview += units.map { it.second }.filter { XliffTargetState.of(it) == XliffTargetState.NEEDS_REVIEW }.map { it.key }
+                            }
                         }
                     }
                 }
@@ -171,7 +196,8 @@ public object XliffImporter {
         val report = XliffImportReport(
             added = added, changed = changed, unchanged = unchanged, untranslated = untranslated, unknownIds = unknown,
             sourceChanged = sourceChanged, formatMismatches = formatMismatches, notTranslatable = notTranslatable,
-            incomplete = incomplete, unsupportedMarkup = unsupported, duplicateUnits = duplicates, localeAdded = localeAdded,
+            incomplete = incomplete, unsupportedMarkup = unsupported, duplicateUnits = duplicates, needsReview = needsReview,
+            identicalToSource = identical, localeAdded = localeAdded,
         )
         return XliffImportResult(if (report.hasChanges) updated else catalog, locale, report)
     }

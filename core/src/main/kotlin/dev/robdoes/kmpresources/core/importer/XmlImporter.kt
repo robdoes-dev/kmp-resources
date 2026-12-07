@@ -6,6 +6,7 @@ import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
+import dev.robdoes.kmpresources.core.model.PluralCategory
 import dev.robdoes.kmpresources.core.model.ResourceType
 import dev.robdoes.kmpresources.core.model.ResourceValue
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
@@ -154,6 +155,36 @@ public object XmlImporter {
                 if (element.hasMarkup) {
                     blocking += "${source.displayPath}: '${element.name}' contains markup (e.g. <b>, <xliff:g>), which the catalog cannot represent yet"
                 }
+                if (element.itemAttributes.isNotEmpty()) {
+                    val names = element.itemAttributes.joinToString { "'$it'" }
+                    val noun = if (element.itemAttributes.size == 1) "attribute" else "attributes"
+                    blocking += "${source.displayPath}: '${element.name}' has the $noun $names on an <item>, which the catalog cannot represent yet"
+                }
+                if (element.invalidQuantities.isNotEmpty()) {
+                    // Neither platform builds such an item as written: AAPT2 rejects a missing or unknown quantity
+                    // ("<item> in <plurals> requires attribute 'quantity'", "<item> in <plural> has invalid value …",
+                    // ResourceParser::ParsePlural, https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/tools/aapt2/ResourceParser.cpp),
+                    // and Compose fails on a missing quantity while preparing resources and on an unknown one when
+                    // loading the plural (PrepareComposeResources.kt getItemRecord, StringResourcesUtils.kt
+                    // `PluralCategory.fromString(category)!!`, JetBrains/compose-multiplatform@efaaa127cd3dcbc1c684cbadb8be32bae5f3c905).
+                    // Dropping the item would hide that, so the import blocks.
+                    val quantities = element.invalidQuantities.joinToString { if (it.isEmpty()) "missing" else "'$it'" }
+                    blocking += "${source.displayPath}: '${element.name}' has an <item> with an invalid quantity ($quantities); " +
+                        "use one of ${PluralCategory.entries.joinToString { it.yamlName }}"
+                }
+                if (element.duplicateQuantities.isNotEmpty()) {
+                    // AAPT2 rejects the plural ("duplicate quantity '…'", ResourceParser::ParsePlural, URL above);
+                    // the catalog keeps one text per category, so the other items would be lost.
+                    val noun = if (element.duplicateQuantities.size == 1) "quantity" else "quantities"
+                    blocking += "${source.displayPath}: '${element.name}' has more than one <item> with the $noun " +
+                        "${element.duplicateQuantities.joinToString { "'$it'" }}; keep one"
+                }
+                if (element.unknownChildren.isNotEmpty()) {
+                    // AAPT2 rejects any child other than <item>, <skip> and <eat-comment> ("unknown tag <…>",
+                    // ResourceParser::ParsePlural and ParseArrayImpl, URL above); the catalog keeps only the items.
+                    blocking += "${source.displayPath}: '${element.name}' contains ${element.unknownChildren.joinToString { "<$it>" }} " +
+                        "next to its items; only <item> (and <skip>, <eat-comment>) can be imported"
+                }
                 val definition = definitions.getOrPut(element.name) { linkedMapOf() }
                     .getOrPut(source.module) { Definition(element.type, source.sourceSet, source.platform) }
                 if (definition.type != element.type) {
@@ -289,7 +320,17 @@ public object XmlImporter {
                     val originalNames = original.map { it.name }.toSet()
                     val generatedNames = generated.map { it.name }.toSet()
                     val lost = (originalNames - generatedNames).sorted()
-                    val changed = original.filter { o -> generated.any { it.name == o.name && it != o.copy(hasMarkup = false) } }.map { it.name }.sorted()
+                    // Markup and the other recorded-only findings are never generated, so they do not count as a change here.
+                    val changed = original.filter { o ->
+                        val comparable = o.copy(
+                            hasMarkup = false,
+                            itemAttributes = emptySet(),
+                            invalidQuantities = emptyList(),
+                            duplicateQuantities = emptySet(),
+                            unknownChildren = emptyList(),
+                        )
+                        generated.any { it.name == o.name && it != comparable }
+                    }.map { it.name }.sorted()
                     problems += buildString {
                         append("$module/$dir would change after regeneration")
                         if (lost.isNotEmpty()) append("; missing: ${lost.joinToString()}")

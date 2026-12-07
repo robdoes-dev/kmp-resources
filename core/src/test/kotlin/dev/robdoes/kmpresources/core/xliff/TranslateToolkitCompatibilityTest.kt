@@ -172,6 +172,32 @@ class TranslateToolkitCompatibilityTest {
     }
 
     @Test
+    fun `the import follows the workflow states translate-toolkit writes`() {
+        val lines = runOnExport()
+        // What the toolkit wrote (action, state, approved), observed rather than assumed.
+        val written = lines.filter { it.first() == "STATES_UNIT" }.associate { it[1] to it.drop(2) }
+        assertEquals(listOf("fuzzy", "needs-translation", "no"), written.getValue("save"))
+        assertEquals(listOf("review", "needs-review-translation", "no"), written.getValue(":feature:auth/greeting"))
+        assertEquals(listOf("identical", "translated", "yes"), written.getValue(":feature:auth/days[0]"))
+
+        val result = XliffImporter.import(catalog, XliffReader.read(File(out, "states.xlf").readText()))
+        val report = result.report
+
+        // A fuzzy unit ("needs-translation") is not a translation: the existing one stays.
+        assertTrue("save" in report.untranslated, report.toString())
+        assertEquals(ResourceValue.Text("Zapisz"), result.catalog.entries.getValue("save").values[pl])
+        // "needs-review-translation": imported and listed.
+        assertEquals(listOf(":feature:auth/greeting"), report.needsReview)
+        assertEquals(
+            ResourceValue.Text(fillTarget(":feature:auth/greeting", "Hello %1\$s, you have %2\$d messages")),
+            result.catalog.entries.getValue(":feature:auth/greeting").values[pl],
+        )
+        // settarget() marks the unit translated and approved, so a target equal to its source counts.
+        assertTrue(report.identicalToSource.isEmpty(), report.toString())
+        assertEquals(ResourceValue.StringArray(listOf("Mon", "Tue", "Wed")), result.catalog.entries.getValue(":feature:auth/days").values[pl])
+    }
+
+    @Test
     fun `xliff2po and po2xliff do not round-trip the export`() {
         val lines = runOnExport()
         // xliff2po reads the file as plain XLIFF (datatype is not "po"): plural forms become separate msgids, never

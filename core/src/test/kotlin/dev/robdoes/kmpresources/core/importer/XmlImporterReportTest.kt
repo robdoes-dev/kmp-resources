@@ -232,4 +232,118 @@ class XmlImporterReportTest {
         assertEquals(mapOf(app to "androidMain"), XmlImporter.moduleSourceSets(listOf(main, androidMain)))
         assertEquals(mapOf(app to "main"), XmlImporter.moduleSourceSets(listOf(androidMain, main, main.copy(folder = "values-de"))))
     }
+
+    @Test
+    fun `quantity on plural items alone does not block`() {
+        val result = import(android("values", """<plurals name="p"><item quantity="one">One</item><item quantity="other">Many</item></plurals>"""))
+
+        assertTrue(result.report.isSafeToApply, result.report.blocking.joinToString())
+    }
+
+    @Test
+    fun `an attribute next to quantity on a plural item blocks on both platforms`() {
+        val plural = """<plurals name="p"><item quantity="one" tools:ignore="X">One</item><item quantity="other">Many</item></plurals>"""
+        val androidResult = import(android("values", plural))
+        val composeResult = import(compose("values", plural))
+
+        assertTrue(
+            ":app/src/main/res/values/strings.xml: 'p' has the attribute 'tools:ignore' on an <item>, which the catalog cannot represent yet" in
+                androidResult.report.blocking,
+            androidResult.report.blocking.joinToString("\n"),
+        )
+        assertTrue(
+            ":app/src/commonMain/composeResources/values/strings.xml: 'p' has the attribute 'tools:ignore' on an <item>, which the catalog cannot represent yet" in
+                composeResult.report.blocking,
+            composeResult.report.blocking.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `every attribute on a string-array item blocks, quantity too, and all names are listed once`() {
+        val result = import(
+            android("values", """<string-array name="a"><item quantity="one" b="1">A</item><item b="2" xmlns:x="urn:x">B</item></string-array>"""),
+        )
+
+        assertTrue(
+            ":app/src/main/res/values/strings.xml: 'a' has the attributes 'b', 'quantity', 'xmlns:x' on an <item>, which the catalog cannot represent yet" in
+                result.report.blocking,
+            result.report.blocking.joinToString("\n"),
+        )
+    }
+
+    @Test
+    fun `quantities that are not exactly a plural category block in document order, empty counts as missing`() {
+        val result = import(
+            compose(
+                "values",
+                """<plurals name="p"><item quantity="One">A</item><item quantity=" few ">B</item><item quantity="">C</item><item quantity="other">D</item></plurals>""",
+            ),
+        )
+
+        assertEquals(
+            listOf(":app/src/commonMain/composeResources/values/strings.xml: 'p' has an <item> with an invalid quantity ('One', ' few ', missing); use one of zero, one, two, few, many, other"),
+            result.report.blocking,
+        )
+    }
+
+    @Test
+    fun `every duplicated quantity is listed once, on both platforms`() {
+        val plural = """<plurals name="p"><item quantity="few">A</item><item quantity="one">B</item><item quantity="few">C</item>""" +
+            """<item quantity="one">D</item><item quantity="one">E</item><item quantity="other">F</item></plurals>"""
+
+        assertEquals(
+            listOf(":app/src/main/res/values/strings.xml: 'p' has more than one <item> with the quantities 'few', 'one'; keep one"),
+            import(android("values", plural)).report.blocking,
+        )
+        assertEquals(
+            listOf(":app/src/commonMain/composeResources/values/strings.xml: 'p' has more than one <item> with the quantities 'few', 'one'; keep one"),
+            import(compose("values", plural)).report.blocking,
+        )
+    }
+
+    @Test
+    fun `skip and eat-comment inside plurals and arrays are ignored like AAPT2 does`() {
+        val result = import(
+            android(
+                "values",
+                """<plurals name="p"><skip/><item quantity="other">A</item><eat-comment/></plurals>""" +
+                    """<string-array name="a"><eat-comment/><item>A</item><skip/></string-array>""",
+            ),
+        )
+
+        assertTrue(result.report.isSafeToApply, result.report.blocking.joinToString())
+    }
+
+    @Test
+    fun `other child elements of plurals and arrays block, prefixed ones too, each named once in document order`() {
+        val result = import(
+            compose(
+                "values",
+                """<plurals name="p"><item quantity="other">A</item><x:item/><b>B</b><x:item/></plurals>""" +
+                    """<string-array name="a"><item>A</item><string>B</string></string-array>""",
+            ),
+        )
+
+        val file = ":app/src/commonMain/composeResources/values/strings.xml"
+        assertEquals(
+            listOf(
+                "$file: 'p' contains <x:item>, <b> next to its items; only <item> (and <skip>, <eat-comment>) can be imported",
+                "$file: 'a' contains <string> next to its items; only <item> (and <skip>, <eat-comment>) can be imported",
+            ),
+            result.report.blocking,
+        )
+    }
+
+    @Test
+    fun `an item attribute in a translation blocks with the path of that file`() {
+        val result = import(
+            android("values", """<string-array name="a"><item>A</item></string-array>"""),
+            android("values-de", """<string-array name="a"><item tools:ignore="Typos">A-de</item></string-array>"""),
+        )
+
+        assertEquals(
+            listOf(":app/src/main/res/values-de/strings.xml: 'a' has the attribute 'tools:ignore' on an <item>, which the catalog cannot represent yet"),
+            result.report.blocking,
+        )
+    }
 }

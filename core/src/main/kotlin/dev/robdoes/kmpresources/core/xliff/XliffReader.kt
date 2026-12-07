@@ -36,6 +36,8 @@ public data class XliffFile(val sourceLanguage: String, val targetLanguage: Stri
  * @property target the text of `<target>`, or `null` if the unit has no `<target>`.
  * @property state the `state` attribute of `<target>`, or `null`.
  * @property translate `false` for `translate="no"` on the unit or an enclosing group.
+ * @property approved `true` for `approved="yes"` on the `<trans-unit>`: the spec defines it as "Indicates whether a
+ *   translation is final or has passed its final review."
  * @property unsupportedMarkup names of inline elements in `<source>`/`<target>` whose original text cannot be
  *   restored (`<x/>`, `<bx/>`, `<ex/>`); empty for plain text.
  */
@@ -47,6 +49,7 @@ public data class XliffUnit(
     val state: String?,
     val translate: Boolean = true,
     val unsupportedMarkup: List<String> = emptyList(),
+    val approved: Boolean = false,
 ) {
     /** The key that identifies the unit: `resname` if present (as Weblate and Symfony do), otherwise `id`. */
     val key: String get() = resname?.takeIf { it.isNotEmpty() } ?: id
@@ -116,6 +119,7 @@ public object XliffReader {
             state = targetElement?.getAttribute("state")?.takeIf { it.isNotEmpty() },
             translate = translate,
             unsupportedMarkup = unsupported.distinct(),
+            approved = element.getAttribute("approved") == "yes",
         )
     }
 

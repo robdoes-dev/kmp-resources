@@ -84,13 +84,43 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *… mixes string resources with N other resource(s) (colors, dimens, …); move those into a separate file first* | Move colors, dimensions etc. into their own file in the same directory. |
 | *… is a string here but a plural elsewhere in :module* | Use one type per name within a module. |
 | *… is defined twice for 'de-DE' in :module with different values* (or *different attributes*, e.g. `product` variants) | Remove one of the definitions. |
-| *:module: '…' has different attributes per locale (values: formatted="false"; values-de: no attributes) …* | `formatted` and other attributes such as `tools:ignore` are kept once per entry ([XML attributes](../catalog/format.md#xml-attributes)); make them the same in every `values*` folder. |
+| *:module: '…' has different attributes per locale (values: formatted="false"; values-de: no attributes) …* | `formatted` and other attributes such as `tools:ignore` are kept once per entry ([XML attributes](../catalog/format.md#xml-attributes)); make them the same in every `values*` folder ([example](#attributes-that-differ-per-locale)). |
+| *… 'tasks_left' has the attribute 'tools:ignore' on an &lt;item&gt;, which the catalog cannot represent yet* | Attributes on the `<item>` of a `<plurals>` or `<string-array>` are not kept, except `quantity` on plural items. Remove the attribute from the item; an attribute on the `<plurals>` or `<string-array>` element itself is kept. |
+| *… 'tasks_left' has an &lt;item&gt; with an invalid quantity ('ones'); use one of zero, one, two, few, many, other* (or *missing* for an item without `quantity`) | Write `quantity` as exactly one of these categories (lower case, no spaces) or remove the item. AAPT2 rejects a missing or unknown quantity, so on Android such a file did not build before the import either. |
+| *… 'tasks_left' has more than one &lt;item&gt; with the quantity 'one'; keep one* | Remove all but one item per quantity. AAPT2 rejects a duplicate quantity as well. |
+| *… 'sizes' contains &lt;string&gt; next to its items; only &lt;item&gt; (and &lt;skip&gt;, &lt;eat-comment&gt;) can be imported* | A `<plurals>` or `<string-array>` may only contain `<item>`, `<skip>` and `<eat-comment>`, as in AAPT2. Turn the element into an `<item>` or remove it. |
 | *… uses the attribute 'my:x', but the prefix 'my' is not declared on <resources>* | Declare the namespace on `<resources>`. |
 | *… declares the namespace 'xmlns:my' on the element …* | Move the declaration to `<resources>`. |
 | *The namespace prefix 'my' is bound to different URIs …* | Use one prefix per namespace URI across the imported files (`tools` only for `http://schemas.android.com/tools`). |
 | *:module has string resources in both composeResources and res directories; this is not supported yet* | Keep a module's strings in one resource system. |
 | *… would change after regeneration; missing: … changed: …* | Usually a consequence of one of the above; otherwise please report it. |
 | XML parse errors | Fix the broken file. |
+
+### Attributes that differ per locale
+
+The catalog keeps `formatted` and the other attributes once per entry and writes them into every locale's file. A
+resource whose attributes differ between `values*` folders therefore blocks, also when only Lint reads the attribute:
+
+```xml
+<!-- values/strings.xml -->
+<string name="colour">Colour</string>
+
+<!-- values-de/strings.xml -->
+<string name="colour" tools:ignore="Typos">Farbe</string>
+```
+
+```text
+:app: 'colour' has different attributes per locale (values-de: tools:ignore="Typos"; values: no attributes); the catalog keeps one set per entry, so regenerating would change some files. Make them the same in every values folder first
+```
+
+Make the attributes the same in every `values*` folder before the import, either way works:
+
+- add `tools:ignore="Typos"` to the `values/` definition too; after the import the entry has
+  `xmlAttributes: {"tools:ignore": "Typos"}` and every generated locale file carries the attribute;
+- or remove it from `values-de/`.
+
+The import does not tolerate a per-locale difference, not even for `tools:*` attributes: the verification compares
+every attribute, and a catalog with one set per entry cannot regenerate both variants.
 
 ## Applying
 

@@ -18,7 +18,8 @@ import kotlin.test.assertTrue
  * - Import: "`--file=<path>` | **Required.** ... Relative paths start at the root project."; "Without it [--apply],
  *   only the report is printed and written to `build/kmpResources/translation-import-report.md`."; "`--locale=<tag>` |
  *   Use this locale instead of the file's `target-language`"; "The catalog files are backed up to
- *   `build/kmpResources/backup/translation-import-<timestamp>/` first."
+ *   `build/kmpResources/backup/translation-import-<timestamp>/` first."; "`--accept-identical` | Also apply targets that
+ *   equal their source text without a confirming state"; the report lists them under "target equals source".
  *
  * Gradle is also started from the sub directory `app/` to show that relative paths start at the root project, not at
  * the working directory.
@@ -61,12 +62,12 @@ class XliffOptionsPromisesTest {
 
     private fun exported(dir: File = xliffDir): Set<String> = dir.list().orEmpty().toSet()
 
-    private fun xliff(targetLanguage: String, target: String) = """
+    private fun xliff(targetLanguage: String, target: String, unitId: String = "save", source: String = "Save") = """
         <?xml version="1.0" encoding="UTF-8"?>
         <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
           <file original="kmp-resources.yml" datatype="plaintext" source-language="en" target-language="$targetLanguage">
             <body>
-              <trans-unit id="save"><source>Save</source><target>$target</target></trans-unit>
+              <trans-unit id="$unitId"><source>$source</source><target>$target</target></trans-unit>
             </body>
           </file>
         </xliff>
@@ -177,5 +178,22 @@ class XliffOptionsPromisesTest {
         assertEquals(1, backups.size, "$backups")
         assertTrue(Regex("""translation-import-\d{8}-\d{6}""").matches(backups.single().name), backups.single().name)
         assertEquals(before, File(backups.single(), "kmp-resources.yml").readText())
+    }
+
+    @Test
+    fun `accept-identical applies a target equal to its source that the import otherwise holds back`() {
+        setUp()
+        project.write("de.xlf", xliff("de", "Hello", unitId = "greeting", source = "Hello"))
+        val before = catalogFile.readText()
+
+        val held = project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--apply")
+        assertContains(held.output, "Target equals source (probably filled by the tool)")
+        assertContains(held.output, "- greeting")
+        assertContains(held.output, "nothing to apply")
+        assertEquals(before, catalogFile.readText(), "control: without the option the source text is not imported")
+
+        project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--accept-identical", "--apply")
+
+        assertContains(catalogFile.readText(), "de: \"Hello\"")
     }
 }

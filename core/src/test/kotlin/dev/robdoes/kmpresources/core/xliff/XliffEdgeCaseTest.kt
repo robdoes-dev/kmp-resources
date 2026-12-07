@@ -223,15 +223,19 @@ class XliffEdgeCaseTest {
             entry("brand", ResourceValue.Text("B"), translatable = false),
             entry("days", ResourceValue.StringArray(listOf("Mon", "Tue"))),
             entry("markup", ResourceValue.Text("M")),
+            entry("ok", ResourceValue.Text("OK")),
         )
-        val body = unit("nope", "x", "y") + unit("save", "Store", "Ablegen") + unit("greeting", "Hi %1\$d", "Hallo %1\$.1f") +
+        val body = unit("ok", "OK", "OK") + unit("nope", "x", "y") + unit("save", "Store", "Ablegen") + unit("greeting", "Hi %1\$d", "Hallo %1\$.1f") +
             unit("brand", "B", "Marke") + unit("days[0]", "Mon", "Mo") +
             """<trans-unit id="markup"><source>M</source><target>M<x id="1"/></target></trans-unit>"""
 
         val report = XliffImporter.import(catalog, XliffReader.read(document(body))).report
 
-        assertEquals(listOf(1, 1, 1, 1, 1, 1), listOf(report.unknownIds, report.sourceChanged, report.formatMismatches, report.notTranslatable, report.incomplete, report.unsupportedMarkup).map { it.size })
-        assertEquals(6, report.skippedCount)
+        assertEquals(
+            listOf(1, 1, 1, 1, 1, 1, 1),
+            listOf(report.unknownIds, report.sourceChanged, report.formatMismatches, report.notTranslatable, report.incomplete, report.unsupportedMarkup, report.identicalToSource).map { it.size },
+        )
+        assertEquals(7, report.skippedCount)
     }
 
     @Test

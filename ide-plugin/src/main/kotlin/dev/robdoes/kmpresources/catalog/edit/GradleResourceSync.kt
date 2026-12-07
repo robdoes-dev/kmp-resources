@@ -50,6 +50,15 @@ internal object GradleResourceSync {
     fun importDryRun(project: Project, defaultLocale: LocaleTag, onDone: (Boolean) -> Unit = {}) =
         run(project, "kmpResourcesImport --default-locale=${defaultLocale.value}", "", onDone)
 
+    /**
+     * Runs the Gradle task paths [tasks] in one build, without project properties (the configuration cache stays
+     * valid). Used for the Compose accessor tasks, see [ComposeAccessorTasks].
+     */
+    fun runTasks(project: Project, tasks: List<String>, onDone: (Boolean) -> Unit = {}) {
+        if (tasks.isEmpty()) return onDone(true)
+        run(project, tasks.joinToString(" "), "", onDone)
+    }
+
     /** Syncs the Gradle project, e.g. after a plugin was added to the settings script. */
     fun syncProject(project: Project, onDone: (Boolean) -> Unit = {}) {
         if (ApplicationManager.getApplication().isUnitTestMode) {

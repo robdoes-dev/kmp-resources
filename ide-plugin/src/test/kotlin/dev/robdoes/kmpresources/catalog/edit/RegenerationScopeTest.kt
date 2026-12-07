@@ -26,10 +26,10 @@ import java.nio.file.Path
  *   plus the ones that already had the entry – are regenerated."
  * - editing-and-rename.md, "Locales": "the generated `values-<locale>` files of a removed locale are deleted in the
  *   same step (undo restores them)."
- * - docs/ide/overview.md, "How the IDE keeps in sync": "a **Gradle project sync** when the names of a Compose
- *   Multiplatform module change (new, renamed or removed entries). … Changed texts need no sync. Android `R` fields
- *   follow without Gradle." – pinned here on the [GenerationReport.accessorsChanged] that the editor hands to
- *   Gradle; the hand-over itself is not observable in tests (see the note in the report of this change).
+ * - docs/ide/overview.md, "How the IDE keeps in sync": "the Compose accessor tasks when the names of a Compose
+ *   Multiplatform module change (new, renamed or removed entries). … Changed texts need no Gradle run. Android `R`
+ *   fields follow without Gradle." – pinned here on the [GenerationReport.accessorsChanged] and on what the editor
+ *   hands to [ResAccessorUpdates] (batching and fallbacks: AccessorUpdateQueueTest).
  *
  * Module directories live in a temp directory: `:app` (Compose, `en` + `de`), `:lib` and `:extra` (Android). The
  * generated file of `:extra` is up to date by its marker but older than the catalog, so regenerating `:extra` would
@@ -91,7 +91,11 @@ internal class RegenerationScopeTest : BasePlatformTestCase() {
         generatedResources = GeneratedResources(project) { module ->
             LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root.resolve(module.value.removePrefix(":").replace(':', '/')))
         },
+        accessorUpdates = { accessorRequests += it },
     )
+
+    /** What the editor handed to [ResAccessorUpdates]. */
+    private val accessorRequests = mutableListOf<Map<ModulePath, Set<String>>>()
 
     private fun apply(edit: CatalogEdit): EditResult.Applied = runBlocking { editor().apply(edit) } as EditResult.Applied
 
@@ -183,5 +187,27 @@ internal class RegenerationScopeTest : BasePlatformTestCase() {
 
         assertEquals("changed texts need no sync", emptyList<ModulePath>(), generation.accessorsChanged)
         assertEquals(emptyList<ModulePath>(), generation.gradleFallback)
+        assertEquals("no accessor run", emptyList<Map<ModulePath, Set<String>>>(), accessorRequests)
+    }
+
+    /**
+     * overview.md: "Gradle runs only the accessor tasks of the changed modules (`generateResourceAccessorsFor<SourceSet>`)"
+     * – the editor hands module and source set to [ResAccessorUpdates] instead of starting a Gradle project sync.
+     */
+    fun testRenameInAComposeModuleRequestsTheAccessorTasksOfItsSourceSet() {
+        val title = entry(":app/title")
+
+        val generation = apply(CatalogEdit.Upsert(title, title.copy(id = ":app/heading", name = "heading"))).generation!!
+
+        assertEquals(mapOf(app to setOf("commonMain")), generation.accessorSourceSets)
+        assertEquals(listOf(mapOf(app to setOf("commonMain"))), accessorRequests)
+    }
+
+    fun testRenameInAnAndroidModuleRequestsNoAccessorRun() {
+        val label = entry(":lib/label")
+
+        apply(CatalogEdit.Upsert(label, label.copy(id = ":lib/caption", name = "caption")))
+
+        assertEquals(emptyList<Map<ModulePath, Set<String>>>(), accessorRequests)
     }
 }

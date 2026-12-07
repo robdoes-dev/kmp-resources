@@ -14,9 +14,10 @@ import kotlin.test.assertEquals
  *
  * - "Placeholders and markup stay plain text": a target whose codes are wrapped in `<bpt>`/`<ept>` or `<it>` is
  *   imported with their text content (the original code); a target containing `<bx/>` or `<ex/>` is reported and
- *   skipped;
- * - "Import": the `state` attribute is not used, every non-empty target counts, also one marked
- *   `state="needs-translation"`.
+ *   skipped.
+ *
+ * How the `state` attribute decides which targets count is pinned in [XliffTargetStateTest] and
+ * [XliffStateDocPromisesTest].
  */
 class XliffInlineCodesTest {
 
@@ -91,20 +92,5 @@ class XliffInlineCodesTest {
         assertEquals(listOf("save"), result.report.added)
         assertEquals(null, result.catalog.entries.getValue("paired").values[de])
         assertEquals(null, result.catalog.entries.getValue("bold").values[de])
-    }
-
-    // translation.md:103-104 "The state attribute is not used: every non-empty target counts."
-    @Test
-    fun `a non-empty target marked needs-translation is imported`() {
-        val result = import(
-            """<trans-unit id="save" resname="save"><source>Save</source>""" +
-                """<target state="needs-translation">Speichern</target></trans-unit>""" +
-                """<trans-unit id="paired" resname="paired"><source>A and B</source>""" +
-                """<target state="new">A und B</target></trans-unit>""",
-        )
-
-        assertEquals(listOf("paired", "save"), result.report.added.sorted())
-        assertEquals(ResourceValue.Text("Speichern"), result.catalog.entries.getValue("save").values[de])
-        assertEquals(ResourceValue.Text("A und B"), result.catalog.entries.getValue("paired").values[de])
     }
 }

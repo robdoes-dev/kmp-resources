@@ -76,6 +76,63 @@ class RealFixtureImportTest {
     @Test
     fun `synthetic fixture is reproduced or blocked`() = assertReproducedOrBlocked("synthetic")
 
+    // D1: tools:ignore on a plural item (next to quantity) and on a string-array item; the catalog has no place for
+    // attributes on items, so they must be blocked rather than dropped.
+    @Test
+    fun `synthetic item attributes fixture is reproduced or blocked`() = assertReproducedOrBlocked("synthetic-item-attributes")
+
+    // docs/gradle/import.md "Blocking findings": an attribute on an <item> other than quantity blocks, naming file,
+    // entry and attribute.
+    @Test
+    fun `synthetic item attributes fixture is not safe to apply and names every item attribute`() {
+        val report = ImportRoundTrip.run(sourcesOf("synthetic-item-attributes"), en).report
+        val file = ":synthetic-item-attributes/src/main/res/values/strings.xml"
+        assertTrue(!report.isSafeToApply, "an attribute on an <item> must block the import")
+        assertTrue(
+            "$file: 'tasks_left' has the attribute 'tools:ignore' on an <item>, which the catalog cannot represent yet" in report.blocking &&
+                "$file: 'sizes' has the attribute 'tools:ignore' on an <item>, which the catalog cannot represent yet" in report.blocking,
+            report.blocking.joinToString("\n"),
+        )
+    }
+
+    // D1: a plural item with an unknown quantity or without quantity has no place in the catalog, so it must be
+    // blocked rather than dropped.
+    @Test
+    fun `synthetic plural quantity fixture is reproduced or blocked`() = assertReproducedOrBlocked("synthetic-plural-quantity")
+
+    // docs/gradle/import.md "Blocking findings": an invalid quantity blocks, naming file, entry and the quantity.
+    @Test
+    fun `synthetic plural quantity fixture is not safe to apply and names every invalid quantity`() {
+        val report = ImportRoundTrip.run(sourcesOf("synthetic-plural-quantity"), en).report
+        val file = ":synthetic-plural-quantity/src/main/res/values/strings.xml"
+        assertTrue(!report.isSafeToApply, "an invalid quantity must block the import")
+        assertTrue(
+            "$file: 'tasks_left' has an <item> with an invalid quantity ('ones'); use one of zero, one, two, few, many, other" in report.blocking &&
+                "$file: 'files' has an <item> with an invalid quantity (missing); use one of zero, one, two, few, many, other" in report.blocking,
+            report.blocking.joinToString("\n"),
+        )
+    }
+
+    // D1: a duplicate quantity and elements other than <item> inside <plurals> / <string-array> are blocked rather
+    // than dropped.
+    @Test
+    fun `synthetic item children fixture is reproduced or blocked`() = assertReproducedOrBlocked("synthetic-item-children")
+
+    // docs/gradle/import.md "Blocking findings": duplicate quantities and unknown child elements block, naming file,
+    // entry and the quantity or element.
+    @Test
+    fun `synthetic item children fixture is not safe to apply and names every duplicate and unknown element`() {
+        val report = ImportRoundTrip.run(sourcesOf("synthetic-item-children"), en).report
+        val file = ":synthetic-item-children/src/main/res/values/strings.xml"
+        assertTrue(!report.isSafeToApply, "a duplicate quantity or an unknown child element must block the import")
+        assertTrue(
+            "$file: 'tasks_left' has more than one <item> with the quantity 'one'; keep one" in report.blocking &&
+                "$file: 'files' contains <b> next to its items; only <item> (and <skip>, <eat-comment>) can be imported" in report.blocking &&
+                "$file: 'sizes' contains <string> next to its items; only <item> (and <skip>, <eat-comment>) can be imported" in report.blocking,
+            report.blocking.joinToString("\n"),
+        )
+    }
+
     // D1: markup is blocked rather than dropped. The calendar file has <xliff:g> in many strings, so the import
     // must not be safe to apply (the docs list markup as a blocking finding).
     @Test

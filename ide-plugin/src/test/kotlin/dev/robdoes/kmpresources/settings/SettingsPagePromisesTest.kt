@@ -169,6 +169,36 @@ internal class SettingsPagePromisesTest : BasePlatformTestCase() {
         }
     }
 
+    /**
+     * settings.md, Editing: "Update Res accessors after edits | Batched | … **Batched** … **Immediately** … **Off**".
+     */
+    fun testAccessorUpdatesOfferBatchedImmediatelyAndOffAndApplyTheChoice() {
+        val settings = KmpResourcesSettings.getInstance().state
+        val previous = settings.accessorUpdateMode
+        try {
+            settings.accessorUpdateMode = KmpResourcesSettings.AccessorUpdateMode.BATCHED
+            val page = page()
+            runInEdtAndWait {
+                @Suppress("UNCHECKED_CAST")
+                val combo = UIUtil.findComponentsOfType(page.component, javax.swing.JComboBox::class.java)
+                    .single { it.itemCount > 0 && it.getItemAt(0) is KmpResourcesSettings.AccessorUpdateMode } as javax.swing.JComboBox<KmpResourcesSettings.AccessorUpdateMode>
+                val labels = (0 until combo.itemCount).map { index ->
+                    val item = combo.getItemAt(index)
+                    (combo.renderer.getListCellRendererComponent(javax.swing.JList(), item, index, false, false) as javax.swing.JLabel).text
+                }
+                assertEquals(listOf("Immediately", "Batched (1.5 s after the last edit)", "Off"), labels)
+                assertEquals("the stored value is shown", KmpResourcesSettings.AccessorUpdateMode.BATCHED, combo.selectedItem)
+
+                combo.selectedItem = KmpResourcesSettings.AccessorUpdateMode.OFF
+                assertTrue(page.configurable.isModified)
+                page.configurable.apply()
+                assertEquals(KmpResourcesSettings.AccessorUpdateMode.OFF, settings.accessorUpdateMode)
+            }
+        } finally {
+            settings.accessorUpdateMode = previous
+        }
+    }
+
     fun testApplyWritesAndSavesTheIgnoreFileUndoablyAndReloadsTheCatalog() {
         val page = page()
         val ignoreFile = Path.of(project.basePath!!, ".kmpresourcesignore")

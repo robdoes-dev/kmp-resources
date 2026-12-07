@@ -95,16 +95,22 @@ A problem that concerns several modules (for example a name clash) is listed und
 
 ### In CI
 
-Run the check as its own step **before** the build:
+`kmpResourcesCheck` and the build can run in one invocation:
 
 ```bash
-./gradlew kmpResourcesCheck
-./gradlew build
+./gradlew kmpResourcesCheck build
 ```
 
-With `generateOnBuild = true`, `build` regenerates the resource files from the catalog before it compiles. A generated
-file that is out of date in the commit is therefore rewritten during `build` and no longer reported by its `check`
-tasks; only a `kmpResourcesCheck` that runs first sees the committed state.
+With `generateOnBuild = true`, `build` regenerates the resource files from the catalog before it compiles. In one
+invocation `kmpResourcesCheck` always runs before `generateKmpResources`, so it sees the files as they were
+committed: a generated file that is out of date in the commit fails the build before the file is rewritten.
+
+A plain `./gradlew build` works the other way round: it regenerates the files first, and each module's
+`checkKmpResources` then checks the regenerated files. An out-of-date file in the commit is rewritten and the build
+passes, so `./gradlew build` alone does not catch it; add `kmpResourcesCheck` for that.
+
+Both orders hold whatever the order of the tasks on the command line, and with the configuration cache and Isolated
+Projects.
 
 ## Configuration cache and Isolated Projects
 

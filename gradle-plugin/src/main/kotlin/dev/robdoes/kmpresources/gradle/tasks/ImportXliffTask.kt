@@ -61,6 +61,11 @@ public abstract class ImportXliffTask : DefaultTask() {
     @get:Option(option = "add-locale", description = "Add the file's target language to the catalog if it is new")
     public abstract val addLocale: Property<Boolean>
 
+    /** Also apply targets that equal their source text without a confirming state (see [XliffImportOptions.acceptIdentical]). */
+    @get:Input
+    @get:Option(option = "accept-identical", description = "Also apply targets that equal the source text (e.g. \"OK\", brand names)")
+    public abstract val acceptIdentical: Property<Boolean>
+
     /** Locale override for files without (or with a differently spelled) `target-language`. */
     @get:Input
     @get:Optional
@@ -85,7 +90,7 @@ public abstract class ImportXliffTask : DefaultTask() {
         val catalogFiles = CatalogFiles(catalogFile.get().asFile)
         val catalog = catalogFiles.parseOrThrow()
         val result = try {
-            XliffImporter.import(catalog, XliffReader.read(input.readText()), XliffImportOptions(locale = override, addLocale = addLocale.get()))
+            XliffImporter.import(catalog, XliffReader.read(input.readText()), XliffImportOptions(locale = override, addLocale = addLocale.get(), acceptIdentical = acceptIdentical.get()))
         } catch (e: XliffException) {
             throw GradleException("Cannot import $input: ${e.message}", e)
         }
@@ -128,6 +133,11 @@ public abstract class ImportXliffTask : DefaultTask() {
         appendLine()
         section("New translations", report.added)
         section("Changed translations", report.changed)
+        section("Needs review – translated but not reviewed in the tool (state needs-review-…), imported, check them", report.needsReview)
+        section(
+            "Target equals source (probably filled by the tool) – not applied; rerun with --accept-identical if the text really is the same",
+            report.identicalToSource,
+        )
         section("Source text changed since the export – not applied, check the translation and export again", report.sourceChanged)
         section("Format arguments differ from the default locale – not applied", report.formatMismatches)
         section("Unknown ids – not in the catalog, ignored", report.unknownIds)

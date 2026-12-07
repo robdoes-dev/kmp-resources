@@ -22,3 +22,6 @@ Hand-made, not taken from any project. They cover cases that the real files abov
 |---|---|
 | `synthetic/res/values/strings.xml` | The exact AAPT2 case `%s von %s` with `formatted="false"` (fact F4) and an element-level `tools:ignore` (fact F5) in one small file. |
 | `synthetic/res/values-night/strings.xml` | A `values-night` qualifier folder that contains strings; no real `values-night` file with strings was found. |
+| `synthetic-item-attributes/res/values/strings.xml` | `tools:ignore` on an `<item>` of a `<plurals>` (next to `quantity`) and of a `<string-array>`; none of the real files above has an attribute other than `quantity` on an item. |
+| `synthetic-plural-quantity/res/values/strings.xml` | A plural `<item>` with an unknown `quantity` (`ones`) and one without `quantity`; the real files above only use valid categories. |
+| `synthetic-item-children/res/values/strings.xml` | A `<plurals>` with the same `quantity` twice, and an element other than `<item>` inside a `<plurals>` and a `<string-array>`; none of the real files above has either. |

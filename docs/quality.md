@@ -31,6 +31,12 @@ end-to-end run in a sandbox IDE before a release.
 | AAPT2 rejects several non-positional placeholders (`%s von %s`) unless the string has `formatted="false"` | checked with the real `aapt2` (a control test compiles the same text with and without the attribute) |
 | AAPT2 collapses only ASCII whitespace; U+00A0 is kept | AAPT2 [`ResourceUtils.cpp`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/tools/aapt2/ResourceUtils.cpp), checked with the real `aapt2` |
 | `\uXXXX` escapes accept only ASCII hex digits | AAPT2 `ResourceUtils.cpp` (`AppendUnicodeEscapeSequence`) |
+| AAPT2 rejects a plural `<item>` without `quantity` or with a value other than `zero`, `one`, `two`, `few`, `many`, `other`, a duplicate `quantity`, and any child of `<plurals>` / `<string-array>` other than `<item>`, `<skip>` and `<eat-comment>` | AAPT2 [`ResourceParser.cpp`](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/tools/aapt2/ResourceParser.cpp) (`ParsePlural`, `ParseArrayImpl`, `ShouldIgnoreElement`) |
+| XLIFF 1.2 `state`: `needs-translation` "Indicates that the item needs to be translated", `needs-review-translation` "Indicates that only the text of the item needs to be reviewed", `needs-adaptation` concerns "only non-textual information"; `approved` "Indicates whether a translation is final or has passed its final review" | [XLIFF 1.2 specification](https://docs.oasis-open.org/xliff/v1.2/os/xliff-core.html#state) (`state`, `approved`) |
+| By default Crowdin "fills untranslated strings with source text to avoid exporting empty files"; the export option *Skip untranslated strings* removes them from XLIFF files | [Crowdin: export settings](https://support.crowdin.com/project-settings/export/) |
+| translate-toolkit 3.21.2 writes `state="translated" approved="yes"` for a set target, `needs-translation approved="no"` for a fuzzy unit and `needs-review-translation approved="no"` for a unit that needs review | checked with the real translate-toolkit (`TranslateToolkitCompatibilityTest`) |
+| Compose Multiplatform 1.7 to 1.13 generates the `Res.*` accessors per source set with `generateResourceAccessorsFor<SourceSet>` into `build/generated/compose/resourceGenerator/kotlin/<sourceSet>ResourceAccessors`, one file per 100 resources; the resource collectors depend only on those file names | compose-multiplatform [`ComposeResourcesGeneration.kt`](https://github.com/JetBrains/compose-multiplatform/blob/v1.13.0/gradle-plugins/compose/src/main/kotlin/org/jetbrains/compose/resources/ComposeResourcesGeneration.kt), [`GeneratedResClassSpec.kt`](https://github.com/JetBrains/compose-multiplatform/blob/v1.13.0/gradle-plugins/compose/src/main/kotlin/org/jetbrains/compose/resources/GeneratedResClassSpec.kt) (`ITEMS_PER_FILE_LIMIT`), checked in v1.7.3 and v1.13.0 |
+| `mustRunAfter` only orders tasks that are both scheduled; under Isolated Projects a task of another project may be referenced by path | Gradle: [ordering tasks](https://docs.gradle.org/current/userguide/controlling_task_execution.html#sec:ordering_tasks), [Isolated Projects](https://docs.gradle.org/current/userguide/isolated_projects.html#sec:faq_cross_project_task_dependencies) |
 
 ## Test data from real projects
 
@@ -46,6 +52,6 @@ Every file is byte-identical to the file at a pinned commit; the commits are lis
 
 | | |
 |---|---|
-| Automated tests | 610 (core 294, Gradle plugin 100, IDE plugin 216) |
-| Mutation score (core) | 87.6 %, minimum 85 % |
+| Automated tests | 667 (core 325, Gradle plugin 112, IDE plugin 230) |
+| Mutation score (core) | 87.9 %, minimum 85 % |
 | Load test, 300 modules and 5,000 entries | cold `kmpResourcesSync` 3.7 s, `kmpResourcesCheck` 0.6 s (measured locally; CI allows up to 80 s) |

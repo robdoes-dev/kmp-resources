@@ -18,6 +18,8 @@ The script
      `<output-dir>/po2xliff.xlf`. This is not a usable round trip for our files: xliff2po reads them as plain
      XLIFF (datatype is not "po"), so plural forms become separate msgids and forms with the same source are
      merged, and po2xliff writes new numeric ids without resname. The observations are printed, not asserted.
+  5. sets workflow states through the toolkit API (STATE_ACTIONS: fuzzy, review needed, target = source) and writes
+     `<output-dir>/states.xlf`, so the test can check which of these targets the import applies.
 
 Setup: python3 -m venv .venv && .venv/bin/pip install -r tools/xliff-check/requirements.txt
 
@@ -42,6 +44,15 @@ from translate.storage import factory, po, poxliff, xliff
 NS = "{urn:oasis:names:tc:xliff:document:1.2}"
 PLURAL_RESTYPE = "x-gettext-plurals"
 PLACEHOLDER = re.compile(r"%\d+\$[sd]")
+
+# What write_states() does per resname; TranslateToolkitCompatibilityTest checks the import of the result.
+STATE_ACTIONS = {
+    "save": "fuzzy",
+    ":feature:auth/greeting": "review",
+    ":feature:auth/days[0]": "identical",
+    ":feature:auth/days[1]": "identical",
+    ":feature:auth/days[2]": "identical",
+}
 
 
 def fill_target(key, source):
@@ -190,6 +201,32 @@ def check_converters(filled_path, po_path, back_path):
              "" if target is None else (target.text or ""))
 
 
+def write_states(path, out_path):
+    """
+    Applies STATE_ACTIONS through the toolkit API, the way Weblate changes a unit's state, and saves the file:
+    "fuzzy" fills the target and marks it fuzzy (markfuzzy), "review" fills it and marks it as needing review
+    (markreviewneeded), "identical" sets the source text as target (settarget). Prints the resulting state and
+    approved attributes.
+    """
+    store = factory.getobject(path)
+    for unit in store.units:
+        action = STATE_ACTIONS.get(resname(unit))
+        if action is None:
+            continue
+        if action == "identical":
+            unit.target = unit.source
+        else:
+            unit.target = fill_target(resname(unit), unit.source)
+            if action == "fuzzy":
+                unit.markfuzzy(True)
+            else:
+                unit.markreviewneeded(True)
+        target = unit.getlanguageNode(lang=None, index=1)
+        emit("STATES_UNIT", resname(unit), action, target.get("state") or "", unit.xmlelement.get("approved") or "")
+    with open(out_path, "wb") as f:
+        store.serialize(f)
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -206,6 +243,7 @@ def main():
     check_plain(path, raw_units, plain)
     check_poxliff(path, raw_units, raw_groups, os.path.join(out_dir, "poxliff.xlf"))
     check_converters(plain, os.path.join(out_dir, "converted.po"), os.path.join(out_dir, "po2xliff.xlf"))
+    write_states(path, os.path.join(out_dir, "states.xlf"))
     emit("OK")
 
 

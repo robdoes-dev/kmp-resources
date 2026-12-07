@@ -2,6 +2,42 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`kmpResourcesTranslationImport --accept-identical`** applies targets that equal their source text, for texts such
+  as "OK" or brand names that the import otherwise holds back (see below).
+
+### Changed
+
+- **The translation import follows the XLIFF 1.2 `state` of each target.** `new`, `needs-translation` and
+  `needs-l10n` count as untranslated and never change an existing translation; `needs-review-translation` and
+  `needs-review-l10n` are imported and listed under *needs review* in the report; `approved="yes"` counts as final.
+  A hand-edited file must mark filled targets as `state="translated"` or drop the `state` attribute. See
+  [Which targets are imported](docs/translation.md#which-targets-are-imported).
+- **`kmpResourcesCheck` and `generateKmpResources` run in a fixed order.** In one invocation `kmpResourcesCheck`
+  always runs before `generateKmpResources`, so `./gradlew kmpResourcesCheck build` fails on an out-of-date generated
+  file in the commit instead of rewriting it first. Each module's `checkKmpResources` runs after its
+  `generateKmpResources`, so a plain `./gradlew build` regenerates and then checks, as before. The order holds
+  whatever the order on the command line, with the configuration cache and with Isolated Projects.
+- **A new, renamed or deleted entry in a Compose Multiplatform module no longer starts a full Gradle project
+  sync.** The IDE runs only the module's accessor tasks (`generateResourceAccessorsFor<SourceSet>`), by default once
+  1.5 s after the last edit for all modules changed in the meantime, and never two runs at a time; an edit and its
+  undo become one run. A project sync is used only if a module has no generated accessors yet, the run fails or the
+  number of accessor files changes. New setting *Update Res accessors after edits* (Immediately / Batched / Off).
+
+### Fixed
+
+- **Source text from a translation platform no longer lands in the catalog as a translation.** Crowdin's default
+  export fills untranslated strings with the source text; the import took every non-empty target, so English text
+  replaced or filled German entries, the `missing-translation` warning disappeared and the next export marked them
+  approved. A target equal to its source is now only imported with a `translated`, `final` or `signed-off` state,
+  `approved="yes"` or `--accept-identical`; the report lists the others under *target equals source*.
+- **The strings.xml import no longer drops parts of `<plurals>` and `<string-array>` silently.** These are now
+  blocking findings that name the file, the resource and the attribute, quantity or element: an attribute other
+  than `quantity` on an `<item>` (e.g. `tools:ignore`), a plural item with a missing or unknown `quantity`, the same
+  `quantity` twice, and a child element other than `<item>`, `<skip>` or `<eat-comment>`. Before, the import
+  reported *Safe to apply* and lost them. AAPT2 rejects all of these except the item attribute.
+
 ## [2.1.0-rc.1]
 
 Release candidate for 2.1.0: XLIFF export and import for translation platforms, Compose Multiplatform script
