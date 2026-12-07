@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc.1]
+
+Release candidate for 2.1.0: XLIFF export and import for translation platforms, Compose Multiplatform script
+locales, IntelliJ IDEA 2026.3, and the fixes and tests from an external code and test review.
+
 ### Added
 
 - **XLIFF 1.2 export and import for translation platforms and agencies.** `./gradlew kmpResourcesExport
@@ -302,7 +307,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.1...HEAD
+[2.1.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1...2.1.0-rc.1
 [2.0.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...2.0.1
 [2.0.1-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...2.0.1-rc.1
 [2.0.0]: https://github.com/robdoes-dev/kmp-resources/compare/1.1.1...2.0.0
