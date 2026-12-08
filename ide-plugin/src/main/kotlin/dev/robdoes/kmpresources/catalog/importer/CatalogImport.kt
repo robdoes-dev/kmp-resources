@@ -14,6 +14,7 @@ import com.intellij.openapi.vfs.VfsUtil
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
 import dev.robdoes.kmpresources.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.catalog.edit.SynchronousDocumentSave
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +70,7 @@ internal class CatalogImport(private val project: Project, private val onApplied
         WriteCommandAction.runWriteCommandAction(project, message("catalog.import.plugin.command"), null, {
             document.setText(SettingsPluginScript.withPlugin(document.text, kotlinDsl = settings.name.endsWith(".kts"), version = version))
         })
-        FileDocumentManager.getInstance().saveDocument(document)
+        SynchronousDocumentSave.save(document)
         notify(message("catalog.import.plugin.added", settings.name), NotificationType.INFORMATION)
         GradleResourceSync.syncProject(project) { success ->
             onEdt {

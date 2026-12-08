@@ -42,7 +42,7 @@ class ComposeBuildOutputRealComposeTest {
         """,
     )
 
-    private fun runtimeTest(expectedEnglish: String) = project.write(
+    private fun runtimeTest(expectedEnglish: String, expectedNote: String = "kept") = project.write(
         "ui/src/jvmTest/kotlin/sample/ui/StringsTest.kt",
         """
         package sample.ui
@@ -72,7 +72,7 @@ class ComposeBuildOutputRealComposeTest {
             @OptIn(ExperimentalResourceApi::class)
             @Test
             fun otherResourcesOfTheSourceTreeAreStillThere() =
-                assertEquals("kept", runBlocking { Res.readBytes("files/note.txt") }.decodeToString().trim())
+                assertEquals("$expectedNote", runBlocking { Res.readBytes("files/note.txt") }.decodeToString().trim())
         }
         """,
     )
@@ -159,12 +159,21 @@ class ComposeBuildOutputRealComposeTest {
         assertContains(second.output, "Reusing configuration cache")
         assertContains(buildStrings.readText(), ">Store<")
 
+        // generation.md, "What changes when Compose reads the build directory": a resource edited in src/ reaches
+        // Res with the next build, because the copy is refreshed before Compose's tasks run. Same length as "kept", so
+        // only the modification time tells the copy apart.
+        project.write("ui/src/commonMain/composeResources/files/note.txt", "knot")
+        runtimeTest("Store", expectedNote = "knot")
+        val edited = project.build(":ui:jvmTest", "--configuration-cache")
+        assertContains(edited.output, "Reusing configuration cache")
+        assertEquals("knot", project.file("ui/build/generated/kmpResources/commonMain/composeResources/files/note.txt").readText().trim())
+
         // The check does not expect generated files in src/.
         project.build("kmpResourcesCheck", ":ui:checkKmpResources", "--configuration-cache")
 
         // tasks.md: "compatible with the configuration cache and Isolated Projects".
         catalog("Keep", "build")
-        runtimeTest("Keep")
+        runtimeTest("Keep", expectedNote = "knot")
         project.build(":ui:jvmTest", "-Dorg.gradle.unsafe.isolated-projects=true")
         assertContains(buildStrings.readText(), ">Keep<")
     }

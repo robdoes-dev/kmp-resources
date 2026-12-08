@@ -135,16 +135,47 @@ The Android Gradle Plugin could take generated resource directories as well
 (`variant.sources.res.addGeneratedSourceDirectory`); this option leaves it out, so Android builds stay exactly as
 they are.
 
+**What changes when Compose reads the build directory:**
+
+- **Runtime and `Res`:** the generated `Res` accessors and the resources runtime read the copy in
+  `build/generated/kmpResources/<sourceSet>/composeResources`, strings and other files alike. `ComposeBuildOutputRealComposeTest`
+  checks this with Compose 1.13.0: `getString(Res.string.…)` and `Res.readBytes("files/…")` return the
+  build-directory content, and a file edited in `src/` is read with its new content after the next build.
+- **Edit in `src/` only:** the copies under `build/` are overwritten by the next build (a copy whose size or
+  modification time differs from the file in `src/` is copied again). In IntelliJ IDEA, after a Gradle sync, the
+  Compose resources support uses the registered directory instead of `src/<sourceSet>/composeResources`, so *Go to
+  declaration* on `Res.drawable.x` or `Res.string.x` opens the copy under `build/`, not your file in `src/`. Features
+  that start from a resource file, such as finding the `Res` usages of an image, recognise only the copy
+  (intellij-community `idea/2026.3.1`, `ComposeResourcesProjectResolver.kt` and `ComposeResourcesItem.kt`; read from
+  the source, not run in an IDE). Previews were not checked.
+- **Compose Hot Reload:** Hot Reload (checked in the v1.3.0 source) has no resource watcher of its own. It reloads
+  what Compose's tasks put on the classpath, so an explicit reload runs the copy first and picks up an edited image.
+  *Auto* mode is a Gradle continuous build. Gradle may not react to a change that only an untracked task reads
+  ([Continuous Builds](https://docs.gradle.org/9.4.1/userguide/continuous_builds.html)), and `generateKmpResources`
+  is such a task. So in *Auto* mode, editing only a file in `src/<sourceSet>/composeResources` may not start a
+  reload. The change then arrives with the next reload, for example after the next code change.
+- **Disk and time:** every resource is stored twice, in `src/` and in `build/`. The first build after `clean` copies
+  everything once; later builds copy only changed files. Measured on an Apple M4 with 200 MB in 400 files: 0.4 s for
+  the first copy, 9 ms for a build with no change or with one changed file.
+
 **Limits:**
 
 - Needs Compose Multiplatform **1.7.0** or newer (the first version with `customDirectory`); an older version stops
   the build with a message.
 - Cannot be combined with your own `compose.resources.customDirectory(…)` in a module that applies the Compose
   plugin: Compose takes one directory per source set. The build stops and names the source sets.
+- That check reads Compose's registered directories through an `internal` getter (`getCustomResourceDirectories$compose`,
+  present in 1.7.3 and 1.13.0). If a Compose version no longer has it, the plugin cannot tell whether you set your own
+  directory. The build then logs *KMP Resources: cannot check whether :module already sets
+  compose.resources.customDirectory(…)*, naming the Compose version, and goes on. An own `customDirectory` call for the same
+  source set is then replaced and its resources are not packaged. The build does not stop here, because most modules
+  have no own directory and the setting would become unusable with that Compose version. With the configuration
+  cache, the warning shows only when the build is configured.
 - Applies to every Compose module of the build; there is no per-module switch.
-- The **IDE plugin** does not write these files: after a catalog edit it runs `kmpResourcesSync -Pmod=…` for the
-  affected Compose modules (see [IDE plugin](../ide/overview.md#how-the-ide-keeps-in-sync)), which is slower than the
-  in-IDE write and starts a Gradle run for every edit, also when only a text changed.
+- The **IDE plugin** writes these files itself after a catalog edit, with the same content and marker, once the module
+  has been built with the setting. Until then, it runs `kmpResourcesSync -Pmod=…` for the module once (see
+  [IDE plugin](../ide/overview.md#how-the-ide-keeps-in-sync)). The copy step keeps the files the IDE wrote, because
+  they carry the marker.
 - `kmpResourcesCheck` and `checkKmpResources` do not check the generated XML of these modules (a CI checkout has no
   build directory); they still check the catalog and report generated files left in `src/` and hand-written string
   files that stop generation. See [Checking](tasks.md#checking).

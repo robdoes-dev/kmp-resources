@@ -175,9 +175,12 @@ tasks.processResources {
  * with plain JUnit tests that do not start the IntelliJ platform. A full run over the platform tests is not reliable:
  * PIT starts a new test JVM (minion) after every timed-out mutant, each new JVM initialises the IntelliJ test
  * application again, which takes longer than PIT's per-mutant timeout, so the timeouts cascade (809 of them in 20
- * minutes against 2025.3.4, without finishing). KmpCatalogServiceTest also fails without any mutation under PIT's test
- * order. The excluded classes (editor, dialogs, indexes, inspections, the catalog service) stay covered by the regular
- * platform tests. The thresholds are the reached scores rounded down to the next 5; CI fails when a change lowers them.
+ * minutes against 2025.3.4, without finishing). Under PIT's test order KmpCatalogServiceTest used to fail without any
+ * mutation, because it accepted the catalog state left by an earlier test in the shared light project; it now waits for
+ * the state of its own catalog file (reproduced and fixed in 2.1.0-rc.4 with a fixed test order, not yet re-checked
+ * in a full PIT run over the platform tests). The excluded classes (editor, dialogs, indexes, inspections, the catalog
+ * service) stay covered by the regular platform tests. The thresholds are the reached scores rounded down to the next 5;
+ * CI fails when a change lowers them.
  */
 pitest {
     pitestVersion.set(libs.versions.pitest.get())
