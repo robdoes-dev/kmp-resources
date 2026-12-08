@@ -45,8 +45,8 @@ Compose Multiplatform resources or Android resources – it builds on them.
 
 **No lock-in, no data loss**
 :   The output is normal resource XML that you keep in Git. Existing `strings.xml` files are imported with a
-    verified import that only applies when regenerating reproduces every original file. Files are backed up before
-    they are replaced, and generated files that were edited by hand are never overwritten silently.
+    verified import that only applies when regenerating reproduces every original file. Gradle backs files up before
+    it replaces them (in the IDE, undo restores them), and generated files that were edited by hand are never overwritten silently.
 
 **Works with translators and platforms**
 :   Export the catalog as XLIFF 1.2 for Crowdin, Lokalise, Phrase, Weblate or an agency, and import the translations

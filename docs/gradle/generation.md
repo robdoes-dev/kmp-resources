@@ -59,8 +59,9 @@ file per `values*` directory**, and only files that carry its marker:
 Files excluded by [`.kmpresourcesignore`](../ignore-files.md) are never touched and do not count in these rules.
 
 Generated files that the catalog no longer produces – because a locale was removed or an entry left the module, also
-when the module's last entry left it – are deleted (after a backup). Generated files edited by hand are kept and
-reported instead. Gradle and the IDE plugin share these rules.
+when the module's last entry left it – are deleted (Gradle keeps a backup; in the IDE the deletion is part of the
+undoable edit). Generated files edited by hand are kept and reported instead. Gradle and the IDE plugin share these
+rules.
 
 ## The marker and the semantic hash
 
@@ -133,8 +134,8 @@ Then, for every module that applies `org.jetbrains.compose`:
   the generated XML on every build; only changed files are copied. Keep adding resources in `src/` as before;
 - generated files left in `src/` from before are deleted by the next generation (after a backup). One edited by hand is
   kept and reported; move the edit into the catalog, then delete it. Commit the deletions;
-- hand edits are not possible: the build directory is rewritten by every build, so there is no backup and no
-  *edited by hand* detection there;
+- hand edits are not possible: the build directory is rewritten by every build, so there is no backup there and
+  generation overwrites hand edits; the IDE only warns in the file's banner;
 - the configuration cache stays valid when texts change. Only changing the setting itself reconfigures the build.
 
 Android `res/` files are not affected: modules that apply only an Android plugin keep generating into
@@ -170,6 +171,8 @@ they are.
 - **Disk and time:** every resource is stored twice, in `src/` and in `build/`. The first build after `clean` copies
   everything once; later builds copy only changed files. Measured on an Apple M4 with 200 MB in 400 files: 0.4 s for
   the first copy, 9 ms for a build with no change or with one changed file.
+
+![Banner on a copy in the build directory, with Open original](../assets/screenshots/build-copy-banner.png)
 
 ### Limits
 
@@ -230,7 +233,10 @@ When importing, the reverse rules are applied, so the catalog always contains th
 - **Atomic writes:** files are written to a temporary file first (`.<name>.kmpres.tmp` next to the target) and then
   renamed, so an interrupted build never leaves a half-written resource file. If the build is killed between the two
   steps, the temporary file stays behind; the next generation of the module deletes it. Android's AAPT2 ignores files
-  whose name starts with a dot, but Compose Multiplatform would copy it into the app's resources.
+  whose name starts with a dot, but Compose Multiplatform would copy it into the app's resources. If another program
+  briefly holds the target open (on Windows an IDE indexer, a virus scanner), the rename is retried for about
+  1.5 s; a lock that stays fails the task with a message naming the file (*… Close it or wait a moment, then rerun
+  the task.*).
 - **Minimal rewrites:** files are only written when their semantic content or marker changes, so Compose / AGP tasks
   stay up to date.
 - **Ownership:** files without the marker are never written or deleted (except by an explicit, verified import).

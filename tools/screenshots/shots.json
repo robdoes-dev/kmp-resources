@@ -108,6 +108,13 @@
       "subtitle": "Compose Multiplatform and Android resources stay standard - no lock-in"
     },
     {
+      "id": "31-build-copy-banner",
+      "raw": "31-build-copy-banner.png",
+      "title": "Copies in the build directory",
+      "subtitle": "With composeResourcesOutput: build, edits belong in src/ - one click opens the original",
+      "docs": "build-copy-banner"
+    },
+    {
       "id": "17-catalog-yaml",
       "raw": "17-catalog-yaml.png",
       "title": "A readable YAML catalog",

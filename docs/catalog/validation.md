@@ -75,4 +75,7 @@ The check tasks also compare each module's generated files with the catalog. The
 | *… was edited by hand; move the change into the catalog* | The file's content no longer matches its marker hash. See [Manual edits](../gradle/generation.md#manual-edits). |
 | *… is out of date; run 'kmpResourcesSync'* | The catalog changed but the file was not regenerated. |
 | *… cannot be parsed* | The XML file is broken. |
+| *… contains hand-written string resources, so its directory is not generated; run 'kmpResourcesImport' …* | A `values*` directory the catalog plans has string resources without the marker. Import them into the catalog first. |
+| *… contains several string resource files (…), so it is not generated* | A `values*` directory has more than one string resource file. Keep one file per directory. |
+| *… is a generated file in src/, but settings.composeResourcesOutput is 'build' …* | With [`composeResourcesOutput: build`](../gradle/generation.md#generating-into-the-build-directory), a generated file is left in `src/`, where Compose no longer reads it. `kmpResourcesSync` deletes it. |
 | *Module … is referenced by the catalog but is not part of this build* | An entry lists a module that does not exist (`kmpResourcesCheck` only). |

@@ -1,6 +1,6 @@
 # Roadmap
 
-These are the next steps after 2.0, roughly in priority order. Nothing here is a promise of a
+These are the next steps after 2.1, roughly in priority order. Nothing here is a promise of a
 date – follow the [issues](https://github.com/robdoes-dev/kmp-resources/issues) for the current state.
 
 ## Next
