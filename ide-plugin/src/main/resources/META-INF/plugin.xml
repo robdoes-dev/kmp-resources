@@ -6,7 +6,15 @@
     <name>KMP Resources</name>
     <vendor email="kmp-resources@rob-does.dev" url="https://www.rob-does.dev">rob-does.dev</vendor>
     <depends>com.intellij.modules.platform</depends>
+    <!-- XML PSI (duplicate-key inspection, declaration index, rename in resource files). Up to 2026.2 the XML modules
+         are part of the core; 2026.3 moved them into the bundled plugin com.intellij.xml, which loads them into this
+         plugin's classpath only with an explicit dependency. The alias works on both:
+         https://plugins.jetbrains.com/docs/intellij/api-changes-list-2026.html (2026.3) -->
+    <depends>com.intellij.modules.xml</depends>
     <depends>org.jetbrains.kotlin</depends>
+    <!-- Sync, import and project refresh run Gradle tasks through the external system API with the GRADLE system id;
+         without the bundled Gradle plugin no such system is registered and these features fail. -->
+    <depends>com.intellij.gradle</depends>
 
     <description><![CDATA[
     <p>One catalog for the string resources of all modules: KMP Resources keeps the strings, plurals and string arrays of a multi-module Kotlin Multiplatform or Android project in a single YAML file, <code>kmp-resources.yml</code>. The companion Gradle plugin generates the <code>strings.xml</code> files in <code>composeResources</code> (Compose Multiplatform) and <code>res</code> (Android) of every module from it; this IDE plugin is the editor.</p>
@@ -42,7 +50,7 @@
 ]]></description>
 
     <extensions defaultExtensionNs="com.intellij">
-        <errorHandler implementation="dev.robdoes.kmpresources.core.infrastructure.error.KmpErrorReportSubmitter"/>
+        <errorHandler implementation="dev.robdoes.kmpresources.error.KmpErrorReportSubmitter"/>
         <notificationGroup id="KMP Resources" displayType="BALLOON" key="notification.group.name" bundle="messages.KmpResourcesBundle"/>
         <projectConfigurable
                 parentId="tools"
@@ -50,20 +58,21 @@
                 instance="dev.robdoes.kmpresources.settings.KmpResourcesConfigurable"
                 key="settings.display.name"
                 bundle="messages.KmpResourcesBundle"/>
-        <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceUsageIndex"/>
-        <fileBasedIndex implementation="dev.robdoes.kmpresources.core.infrastructure.index.KmpResourceDeclarationIndex"/>
+        <fileBasedIndex implementation="dev.robdoes.kmpresources.index.KmpResourceUsageIndex"/>
+        <fileBasedIndex implementation="dev.robdoes.kmpresources.index.KmpResourceDeclarationIndex"/>
         <!-- first: Android Studio's own Compose resources handler would otherwise win and offer the generated XML -->
-        <gotoDeclarationHandler order="first" implementation="dev.robdoes.kmpresources.ide.navigation.KmpGotoDeclarationHandler"/>
+        <gotoDeclarationHandler order="first" implementation="dev.robdoes.kmpresources.navigation.KmpGotoDeclarationHandler"/>
         <!-- first: the Compose plugin folds the same Res.string.* ranges to the default text; ours respects the preview locale. -->
-        <lang.foldingBuilder language="kotlin" order="first" implementationClass="dev.robdoes.kmpresources.ide.folding.ResourceFoldingBuilder"/>
+        <lang.foldingBuilder language="kotlin" order="first" implementationClass="dev.robdoes.kmpresources.folding.ResourceFoldingBuilder"/>
         <!-- before Compose's processor, which renames only the generated XML and leaves the catalog behind -->
         <renamePsiElementProcessor id="KmpResourcesCatalog" order="first, before ComposeResources, before KotlinProperty"
                                    implementation="dev.robdoes.kmpresources.catalog.edit.CatalogRenameProcessor"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.CatalogFileNotificationProvider"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.GeneratedXmlNotificationProvider"/>
+        <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.BuildOutputNotificationProvider"/>
         <intentionAction>
             <language>kotlin</language>
-            <className>dev.robdoes.kmpresources.ide.intentions.KmpCreateResourceIntention</className>
+            <className>dev.robdoes.kmpresources.intentions.KmpCreateResourceIntention</className>
             <categoryKey>intention.category</categoryKey>
             <bundleName>messages.KmpResourcesBundle</bundleName>
         </intentionAction>
@@ -76,7 +85,7 @@
                 groupPath="Kotlin"
                 enabledByDefault="true"
                 level="ERROR"
-                implementationClass="dev.robdoes.kmpresources.ide.linter.KmpFormatInspection"/>
+                implementationClass="dev.robdoes.kmpresources.linter.KmpFormatInspection"/>
 
         <localInspection
                 language="XML"
@@ -87,7 +96,7 @@
                 groupPath="XML"
                 enabledByDefault="true"
                 level="ERROR"
-                implementationClass="dev.robdoes.kmpresources.ide.linter.KmpDuplicateResourceKeyInspection"/>
+                implementationClass="dev.robdoes.kmpresources.linter.KmpDuplicateResourceKeyInspection"/>
 
         <toolWindow id="KMP Resources"
                     anchor="bottom"
@@ -99,9 +108,9 @@
         <platform.backend.documentation.psiTargetProvider
                 id="kmpResourceDocProvider"
                 order="first"
-                implementation="dev.robdoes.kmpresources.ide.documentation.KmpDocumentationTargetProvider"/>
+                implementation="dev.robdoes.kmpresources.documentation.KmpDocumentationTargetProvider"/>
         <platform.backend.documentation.linkHandler
-                implementation="dev.robdoes.kmpresources.ide.documentation.KmpDocumentationLinkHandler"/>
+                implementation="dev.robdoes.kmpresources.documentation.KmpDocumentationLinkHandler"/>
 
     </extensions>
     <actions>

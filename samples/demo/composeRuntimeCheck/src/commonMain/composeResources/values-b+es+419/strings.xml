@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test fixture: the folder KMP Resources writes for catalog locale "es-419" (numeric UN M.49 region). -->
+<resources>
+    <string name="greeting_numeric_region">Hola</string>
+</resources>

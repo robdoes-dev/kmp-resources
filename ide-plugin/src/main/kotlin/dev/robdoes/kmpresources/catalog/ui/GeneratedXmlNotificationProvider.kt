@@ -1,6 +1,7 @@
 package dev.robdoes.kmpresources.catalog.ui
 
-import dev.robdoes.kmpresources.core.infrastructure.error.catchingFailures
+import dev.robdoes.kmpresources.catalog.edit.SynchronousDocumentSave
+import dev.robdoes.kmpresources.error.catchingFailures
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ApplicationManager
@@ -19,11 +20,10 @@ import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.catalog.edit.CatalogEdit
 import dev.robdoes.kmpresources.catalog.edit.CatalogEditor
 import dev.robdoes.kmpresources.catalog.edit.EditResult
-import dev.robdoes.kmpresources.catalog.edit.GradleResourceSync
 import dev.robdoes.kmpresources.catalog.edit.ManualEdits
 import dev.robdoes.kmpresources.catalog.edit.ProjectModules
 import dev.robdoes.kmpresources.catalog.ignore.IgnoreFiles
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
@@ -96,32 +96,42 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
         val locale = ManualEdits.localeOf(state.catalog, target.platform, target.folder)
             ?: return notify(project, message("generated.apply.no.locale", target.folder), NotificationType.WARNING)
         val changes = ManualEdits.compute(state.catalog, target.module, target.sourceSet, locale, parsed)
-        if (changes.isEmpty()) {
+        val namespaces = ManualEdits.namespaceChanges(state.catalog, target.module, target.sourceSet, locale, parsed, changes)
+        if (changes.isEmpty() && namespaces.isEmpty()) {
             // Only flags or formatting differ: regenerating normalises the file and refreshes its marker.
-            documents.getDocument(file)?.let(documents::saveDocument)
-            GradleResourceSync.regenerateDiscardingEdits(project, target.module) { refresh(project, file) }
+            documents.getDocument(file)?.let(SynchronousDocumentSave::save)
+            regenerate(project, file, target, previous = state.catalog)
             return notify(project, message("generated.apply.nothing"), NotificationType.INFORMATION)
         }
-        val summary = changes.take(MAX_LISTED).joinToString("\n") { change ->
+        val lines = changes.map { change ->
             val others = if (change.otherModules.isEmpty()) "" else "  " + message("generated.apply.also", change.otherModules.joinToString())
-            "• ${message("generated.apply.kind.${change.kind.name.lowercase()}")}: ${change.name}$others"
-        } + if (changes.size > MAX_LISTED) "\n…" else ""
+            val attributes = if (change.attributes.isEmpty()) "" else "  [" + change.attributes.joinToString(", ", transform = ::describe) + "]"
+            "• ${message("generated.apply.kind.${change.kind.name.lowercase()}")}: ${change.name}$attributes$others"
+        } + namespaces.map { change ->
+            val kind = when {
+                change.before == null -> "namespace_added"
+                change.after == null -> "namespace_removed"
+                else -> "namespace_changed"
+            }
+            "• ${message("generated.apply.kind.$kind")}: xmlns:${change.prefix}=\"${change.after ?: change.before}\""
+        }
+        val summary = lines.take(MAX_LISTED).joinToString("\n") + if (lines.size > MAX_LISTED) "\n…" else ""
         val confirmed = Messages.showYesNoDialog(
             project,
-            message("generated.apply.message", changes.size, target.module.value, locale.value, summary),
+            message("generated.apply.message", lines.size, target.module.value, locale.value, summary),
             message("generated.apply.title"),
             message("generated.banner.apply"),
             Messages.getCancelButton(),
             Messages.getQuestionIcon(),
         ) == Messages.YES
         if (!confirmed) return
-        documents.getDocument(file)?.let(documents::saveDocument)
+        documents.getDocument(file)?.let(SynchronousDocumentSave::save)
         val service = KmpCatalogService.getInstance(project)
         service.launch(service) {
-            val edit = CatalogEdit.Replace(changes.map { it.before to it.after }, message("generated.apply.command", file.name))
+            val edit = CatalogEdit.Replace(changes.map { it.before to it.after }, message("generated.apply.command", file.name), namespaces)
             when (val result = CatalogEditor(project).apply(edit)) {
                 is EditResult.Rejected -> notify(project, result.reason, NotificationType.WARNING)
-                is EditResult.Applied -> notify(project, message("generated.apply.done", changes.size), NotificationType.INFORMATION)
+                is EditResult.Applied -> notify(project, message("generated.apply.done", lines.size), NotificationType.INFORMATION)
             }
             refresh(project, file)
         }
@@ -133,11 +143,30 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
             message("generated.banner.discard"), Messages.getCancelButton(), Messages.getWarningIcon(),
         ) == Messages.YES
         if (!confirmed) return
-        FileDocumentManager.getInstance().let { documents -> documents.getDocument(file)?.let(documents::saveDocument) }
-        GradleResourceSync.regenerateDiscardingEdits(project, target.module) { refresh(project, file) }
+        FileDocumentManager.getInstance().let { documents -> documents.getDocument(file)?.let(SynchronousDocumentSave::save) }
+        regenerate(project, file, target, previous = CatalogLookup.loaded(project)?.catalog)
     }
 
-    /** Reloads [file] from disk after Gradle wrote it and re-evaluates the banner. */
+    /**
+     * Regenerates the module of [file] in the IDE, overwriting hand edits (one undoable command; modules the IDE
+     * cannot generate fall back to Gradle).
+     */
+    private fun regenerate(project: Project, file: VirtualFile, target: Target, previous: dev.robdoes.kmpresources.core.model.Catalog?) {
+        val service = KmpCatalogService.getInstance(project)
+        service.launch(service) {
+            CatalogEditor(project).regenerate(listOf(target.module), previous, message("generated.discard.command", file.name), overwriteModified = true)
+            refresh(project, file)
+        }
+    }
+
+    /** `+name="value"`, `−name="value"` or `name: "old" → "new"`. */
+    private fun describe(change: ManualEdits.AttributeChange): String = when {
+        change.before == null -> "+${change.name}=\"${change.after}\""
+        change.after == null -> "−${change.name}=\"${change.before}\""
+        else -> "${change.name}: \"${change.before}\" → \"${change.after}\""
+    }
+
+    /** Reloads [file] from disk after it was regenerated (by the IDE or Gradle) and re-evaluates the banner. */
     private fun refresh(project: Project, file: VirtualFile) {
         ApplicationManager.getApplication().invokeLater({
             file.refresh(true, false) { EditorNotifications.getInstance(project).updateNotifications(file) }

@@ -8,7 +8,7 @@ import com.intellij.ui.SearchTextField
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.ModulePath
 import java.awt.BorderLayout
 import javax.swing.JComponent

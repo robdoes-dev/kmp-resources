@@ -10,6 +10,7 @@ import dev.robdoes.kmpresources.core.model.ResourceValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class CatalogWriterTest {
 
@@ -150,6 +151,33 @@ class CatalogWriterTest {
             """.trimIndent(),
             de.substringAfter('\n'),
         )
+    }
+
+    @Test
+    fun `texts that read as YAML null are quoted and round-trip as text`() {
+        val nullish = listOf("~", "null", "Null", "NULL")
+        val catalog = Catalog(
+            defaultLocale = en,
+            locales = listOf(en, de),
+            entries = nullish.withIndex().associateTo(sortedMapOf()) { (i, text) ->
+                "text_$i" to CatalogEntry(
+                    id = "text_$i",
+                    type = ResourceType.STRING,
+                    modules = listOf(ModulePath.parse(":app")),
+                    values = mapOf(en to ResourceValue.Text(text), de to ResourceValue.Text(text)),
+                )
+            },
+        )
+        for (layout in CatalogLayout.entries) {
+            val files = CatalogWriter().write(catalog, layout)
+            nullish.forEach { text ->
+                assertTrue(files.values.none { file -> file.lines().any { it.trimEnd().endsWith(": $text") } }, "'$text' written bare ($layout)")
+            }
+            val base = CatalogSource("kmp-resources.yml", files.getValue("kmp-resources.yml"))
+            val locales = files.filterKeys { it != "kmp-resources.yml" }.map { CatalogSource(it.key, it.value) }
+            val parsed = assertIs<CatalogParseResult.Success>(CatalogParser().parse(base, locales), "layout $layout").catalog
+            assertEquals(catalog.entries, parsed.entries, "layout $layout")
+        }
     }
 
     @Test

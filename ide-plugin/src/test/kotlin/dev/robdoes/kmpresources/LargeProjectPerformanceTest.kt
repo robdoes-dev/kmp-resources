@@ -8,7 +8,7 @@ import dev.robdoes.kmpresources.catalog.CatalogState
 import dev.robdoes.kmpresources.catalog.ui.CatalogFilter
 import dev.robdoes.kmpresources.catalog.ui.CatalogTableModel
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
-import dev.robdoes.kmpresources.core.infrastructure.resolver.KmpResourceResolver
+import dev.robdoes.kmpresources.index.KmpResourceResolver
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.LocaleTag
@@ -18,7 +18,6 @@ import dev.robdoes.kmpresources.core.model.ResourceValue
 import dev.robdoes.kmpresources.core.validate.CatalogValidator
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
-import dev.robdoes.kmpresources.domain.model.ResourceType as XmlResourceType
 
 /**
  * Load test of the IDE side with a project the size of a large app: 300 modules, 5,000 catalog entries, 2 locales.
@@ -101,13 +100,13 @@ internal class LargeProjectPerformanceTest : BasePlatformTestCase() {
             PsiDocumentManager.getInstance(project).commitAllDocuments()
         }
         // First lookup includes indexing the 600 files.
-        timed("first XML lookup", 60_000) { KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("key_1", XmlResourceType.String)) }
+        timed("first XML lookup", 60_000) { KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("key_1", ResourceType.STRING)) }
         val tags = timed("XML lookup: 500 keys", 5_000) {
-            (0 until 500).sumOf { i -> KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("key_${i * 10 + 1}", XmlResourceType.String)).size }
+            (0 until 500).sumOf { i -> KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("key_${i * 10 + 1}", ResourceType.STRING)).size }
         }
         // key_i (i % 3 == 1 or 2) lives in 2 or 3 modules, with en and (mostly) de in each.
         assertTrue("found $tags tags", tags > 1_000)
-        val key2 = KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("key_2", XmlResourceType.String))
+        val key2 = KmpResourceResolver.findXmlTags(project, KmpResourceResolver.ResolvedResource("key_2", ResourceType.STRING))
         assertEquals("3 modules × 2 locales", 6, key2.size)
     }
 

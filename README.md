@@ -24,6 +24,8 @@ all `Res.string.*` references.
   modules regenerates exactly those modules.
 - **Checks across modules** – missing translations, mismatching format arguments, missing plural forms, name clashes
   and duplicate texts, in the IDE and in `./gradlew kmpResourcesCheck` for CI.
+- **Translation platforms** – export the catalog as XLIFF 1.2 for Crowdin, Lokalise or an agency and import the
+  translations back with a report; source text and unfinished targets never land in the catalog.
 - **No lock-in** – the output is plain Compose Multiplatform / Android resource XML. Existing files are imported with a
   verified import, backed up, and never overwritten silently.
 
@@ -32,11 +34,11 @@ all `Res.string.*` references.
 ```kotlin
 // settings.gradle.kts
 plugins {
-    id("dev.rob-does.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "2.1.0"
 }
 ```
 
-Replace `<version>` with the [latest version](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
+The snippet uses the version this README belongs to; newer versions are listed on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
 
 ```bash
 ./gradlew kmpResourcesImport --default-locale=en-US          # dry run: report only

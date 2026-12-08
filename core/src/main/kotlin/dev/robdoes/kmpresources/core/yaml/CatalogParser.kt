@@ -3,6 +3,7 @@ package dev.robdoes.kmpresources.core.yaml
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.CatalogSettings
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.LayoutMode
 import dev.robdoes.kmpresources.core.model.SplitThreshold
 import dev.robdoes.kmpresources.core.model.ClashResolution
@@ -12,6 +13,7 @@ import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.PluralCategory
 import dev.robdoes.kmpresources.core.model.ResourceType
 import dev.robdoes.kmpresources.core.model.ResourceValue
+import dev.robdoes.kmpresources.core.xml.XmlNamespaces
 import org.snakeyaml.engine.v2.api.LoadSettings
 import org.snakeyaml.engine.v2.api.lowlevel.Compose
 import org.snakeyaml.engine.v2.exceptions.MarkedYamlEngineException
@@ -21,6 +23,7 @@ import org.snakeyaml.engine.v2.nodes.Node
 import org.snakeyaml.engine.v2.nodes.ScalarNode
 import org.snakeyaml.engine.v2.nodes.SequenceNode
 import org.snakeyaml.engine.v2.nodes.Tag
+import org.snakeyaml.engine.v2.schema.CoreSchema
 
 /**
  * Reads the catalog from its base file and optional locale files.
@@ -88,6 +91,8 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 xmlComment = draft.xmlComment,
                 duplicates = draft.duplicates,
                 resolution = draft.resolution,
+                formatted = draft.formatted,
+                xmlAttributes = draft.xmlAttributes,
             )
         }.toSortedMap()
 
@@ -98,6 +103,7 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 entries = entries,
                 schemaVersion = header.schemaVersion,
                 settings = header.settings,
+                xmlNamespaces = header.xmlNamespaces,
             ),
             problems,
         )
@@ -112,6 +118,7 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
         val locales: List<LocaleTag>,
         val entries: Map<String, EntryDraft>,
         val settings: CatalogSettings,
+        val xmlNamespaces: Map<String, String>,
     )
 
     private class EntryDraft(
@@ -125,6 +132,8 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
         val xmlComment: Boolean,
         val duplicates: List<String>,
         val resolution: ClashResolution?,
+        val formatted: Boolean,
+        val xmlAttributes: Map<String, String>,
     )
 
     private fun parseBase(source: CatalogSource, problems: MutableList<CatalogProblem>): Header? {
@@ -158,6 +167,8 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
         } ?: emptyList()
         val locales = (listOf(defaultLocale) + declaredLocales).distinct()
 
+        val xmlNamespaces = fields["xmlNamespaces"]?.takeUnless { it.isNull() }?.let { parseXmlNamespaces(it, ctx) }.orEmpty()
+
         val stringsNode = fields["strings"]
         val entries = linkedMapOf<String, EntryDraft>()
         if (stringsNode != null && !stringsNode.isNull()) {
@@ -168,11 +179,59 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                     ctx.error(keyNode, "Invalid id '$key': use a resource name (letters, digits, '_' or '.', starting with a letter or '_') or ':module/name'", key)
                     continue
                 }
-                parseEntry(key, valueNode, locales.toSet(), ctx)?.let { entries[key] = it }
+                parseEntry(key, valueNode, locales.toSet(), xmlNamespaces, ctx)?.let { entries[key] = it }
             }
         }
         val settings = fields["settings"]?.takeUnless { it.isNull() }?.let { parseSettings(it, ctx) } ?: CatalogSettings()
-        return Header(schemaVersion, defaultLocale, locales, entries, settings)
+        return Header(schemaVersion, defaultLocale, locales, entries, settings, xmlNamespaces)
+    }
+
+    /** Parses `xmlNamespaces:` (prefix → URI). `tools` may only be declared with its standard URI; `xml`/`xmlns` never. */
+    private fun parseXmlNamespaces(node: Node, ctx: FileContext): Map<String, String> {
+        val map = ctx.mapping(node, "xmlNamespaces") ?: return emptyMap()
+        val result = sortedMapOf<String, String>()
+        for ((prefixNode, uriNode) in ctx.uniqueTuples(map, "xmlNamespaces")) {
+            val prefix = ctx.scalar(prefixNode, "namespace prefix") ?: continue
+            val uri = ctx.scalar(uriNode, "namespace URI") ?: continue
+            when {
+                !XmlNamespaces.isValidNcName(prefix) ->
+                    ctx.error(prefixNode, "Invalid namespace prefix '$prefix': use letters, digits, '_', '-' or '.', starting with a letter or '_'")
+                prefix == XmlNamespaces.XML_PREFIX || prefix == "xmlns" ->
+                    ctx.error(prefixNode, "The prefix '$prefix' is reserved by XML and cannot be declared")
+                XmlNamespaces.PREDEFINED[prefix]?.let { it != uri } == true ->
+                    ctx.error(uriNode, "The prefix '$prefix' is predefined as '${XmlNamespaces.PREDEFINED[prefix]}' and cannot be bound to another URI")
+                uri.isBlank() -> ctx.error(uriNode, "The namespace URI of '$prefix' must not be empty")
+                else -> result[prefix] = uri
+            }
+        }
+        return result
+    }
+
+    /**
+     * Parses `xmlAttributes:` of entry [key]: qualified attribute name → value. Names must be valid XML names, must not
+     * be `name`, `translatable`, `formatted` or a namespace declaration, and their prefix must be predefined or declared
+     * in [xmlNamespaces].
+     */
+    private fun parseXmlAttributes(node: Node, key: String, xmlNamespaces: Map<String, String>, ctx: FileContext): Map<String, String> {
+        val map = ctx.mapping(node, "xmlAttributes of '$key'", key) ?: return emptyMap()
+        val result = sortedMapOf<String, String>()
+        for ((nameNode, valueNode) in ctx.uniqueTuples(map, "xmlAttributes of '$key'")) {
+            val name = ctx.scalar(nameNode, "attribute name") ?: continue
+            val value = ctx.scalar(valueNode, "attribute value") ?: continue
+            val prefix = XmlNamespaces.prefixOf(name)
+            when {
+                !XmlNamespaces.isValidAttributeName(name) ->
+                    ctx.error(nameNode, "Invalid attribute name '$name': use 'name' or 'prefix:name'", key)
+                name in RESERVED_ATTRIBUTES ->
+                    ctx.error(nameNode, "'$name' cannot be set in xmlAttributes; use the entry field instead", key)
+                name == "xmlns" || prefix == "xmlns" ->
+                    ctx.error(nameNode, "Namespace declarations belong in 'xmlNamespaces', not in xmlAttributes", key)
+                prefix != null && prefix != XmlNamespaces.XML_PREFIX && prefix !in XmlNamespaces.PREDEFINED && prefix !in xmlNamespaces ->
+                    ctx.error(nameNode, "The prefix '$prefix' of '$name' is not declared in 'xmlNamespaces'", key)
+                else -> result[name] = value
+            }
+        }
+        return result
     }
 
     private fun parseSettings(node: Node, ctx: FileContext): CatalogSettings {
@@ -200,10 +259,24 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 ctx.error(nameNode, "'defaultFileName' must be a file name ending in .xml, e.g. strings.xml"); null
             }
         } ?: defaults.defaultFileName
-        return CatalogSettings(layout, threshold, defaultFileName)
+        val composeOutput = fields["composeResourcesOutput"]?.let { outputNode ->
+            ctx.scalar(outputNode, "composeResourcesOutput")?.let { raw ->
+                ComposeResourcesOutput.fromYamlName(raw) ?: run {
+                    ctx.error(outputNode, "Unknown composeResourcesOutput '$raw' (expected ${ComposeResourcesOutput.entries.joinToString { it.yamlName }})")
+                    null
+                }
+            }
+        } ?: defaults.composeResourcesOutput
+        return CatalogSettings(layout, threshold, defaultFileName, composeOutput)
     }
 
-    private fun parseEntry(key: String, node: Node, knownLocales: Set<LocaleTag>, ctx: FileContext): EntryDraft? {
+    private fun parseEntry(
+        key: String,
+        node: Node,
+        knownLocales: Set<LocaleTag>,
+        xmlNamespaces: Map<String, String>,
+        ctx: FileContext,
+    ): EntryDraft? {
         val map = ctx.mapping(node, "entry '$key'", key) ?: return null
         val fields = ctx.fields(map, ENTRY_FIELDS, "entry '$key'", key)
 
@@ -273,6 +346,9 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
             translatable = fields["translatable"]?.let { ctx.boolean(it, "translatable", key) } ?: true,
             sourceSet = fields["sourceSet"]?.takeUnless { it.isNull() }?.let { ctx.scalar(it, "sourceSet") },
             xmlComment = fields["xmlComment"]?.let { ctx.boolean(it, "xmlComment", key) } ?: false,
+            formatted = fields["formatted"]?.let { ctx.boolean(it, "formatted", key) } ?: true,
+            xmlAttributes = fields["xmlAttributes"]?.takeUnless { it.isNull() }
+                ?.let { parseXmlAttributes(it, key, xmlNamespaces, ctx) }.orEmpty(),
         )
     }
 
@@ -330,6 +406,8 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 .setLabel(source.fileName)
                 .setAllowRecursiveKeys(false)
                 .setMaxAliasesForCollections(0)
+                // YAML 1.2 core schema: a plain `~`, `null`, `Null` or `NULL` is null; quoted, it stays text.
+                .setSchema(CoreSchema())
                 .build(),
         ).composeString(source.text).orElse(null)
     } catch (e: MarkedYamlEngineException) {
@@ -446,13 +524,17 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
     }
 
     private companion object {
-        val ROOT_FIELDS = setOf("schemaVersion", "defaultLocale", "locales", "settings", "strings")
-        val SETTINGS_FIELDS = setOf("layout", "splitThreshold", "defaultFileName")
+        val ROOT_FIELDS = setOf("schemaVersion", "defaultLocale", "locales", "settings", "xmlNamespaces", "strings")
+        val SETTINGS_FIELDS = setOf("layout", "splitThreshold", "defaultFileName", "composeResourcesOutput")
         val FILE_NAME = Regex("""^[A-Za-z0-9_.\-]+\.xml$""")
         val ENTRY_FIELDS = setOf(
-            "type", "name", "context", "modules", "translatable", "sourceSet", "xmlComment", "duplicates", "resolution", "values",
+            "type", "name", "context", "modules", "translatable", "formatted", "sourceSet", "xmlComment", "xmlAttributes",
+            "duplicates", "resolution", "values",
         )
         val LOCALE_FILE_FIELDS = setOf("strings")
+
+        /** Attributes modelled by their own entry fields, so they cannot appear in `xmlAttributes`. */
+        val RESERVED_ATTRIBUTES = setOf("name", "translatable", "formatted")
 
         fun Node.line(): Int? = startMark.map { it.line + 1 }.orElse(null)
 

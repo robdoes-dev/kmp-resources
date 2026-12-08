@@ -47,11 +47,11 @@ KMP Resources is a **settings plugin**: you apply it once in `settings.gradle.kt
 
 ```kotlin title="settings.gradle.kts"
 plugins {
-    id("dev.rob-does.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "2.1.0"
 }
 ```
 
-Replace `<version>` with the [latest version on the Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
+The snippet uses the version this documentation belongs to; newer versions are listed on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
 
 That is all the configuration most projects need. Optional settings:
 
@@ -64,8 +64,10 @@ kmpResources {
 
 The plugin detects per module whether it uses **Compose Multiplatform resources** (plugin `org.jetbrains.compose`,
 files in `src/<sourceSet>/composeResources/values*`) or **Android resources** (`com.android.application`,
-`com.android.library`, `com.android.dynamic-feature`, files in `src/<sourceSet>/res/values*`). If both are applied,
-Compose wins. Modules that the catalog does not mention are not touched.
+`com.android.library`, `com.android.dynamic-feature`, `com.android.kotlin.multiplatform.library`, files in
+`src/<sourceSet>/res/values*`). If both are applied,
+Compose wins. Modules that the catalog does not mention are not touched, unless they still contain files generated
+by KMP Resources: those are deleted (Gradle keeps a backup) once the last entry of the module has left the catalog.
 
 ## 2. Create the catalog
 
@@ -98,13 +100,13 @@ Compose wins. Modules that the catalog does not mention are not touched.
     ```yaml title="kmp-resources.yml"
     schemaVersion: 1
     defaultLocale: en-US
-    locales: [en-US, de-DE]
+    locales: [en-US, de]
     strings:
       generic_save:
         modules: [":feature:auth", ":feature:settings"]
         values:
           en-US: "Save"
-          de-DE: "Speichern"
+          de: "Speichern"
     ```
 
     From now on, add and change entries in the IDE. The plugin rewrites the file in its canonical form on the first
@@ -121,7 +123,8 @@ This regenerates the string resources of every module in the catalog and then ru
 some modules with `-Pmod=:feature:auth,:feature:settings`.
 
 You rarely need to run it by hand: with `generateOnBuild = true` (default), generation runs before the resource
-processing of every build, and the IDE plugin syncs the affected modules after each change.
+processing of every build, and the IDE plugin writes the XML of the affected modules itself after each change and
+updates the `Res` accessors (see [How the IDE keeps in sync](ide/overview.md#how-the-ide-keeps-in-sync)).
 
 Generated files start with a marker comment:
 
@@ -134,7 +137,8 @@ Generated files start with a marker comment:
 ```
 
 Commit the catalog **and** the generated files. See [Generation](gradle/generation.md) for where files go and how
-manual edits are detected.
+manual edits are detected. Compose Multiplatform modules can get their XML in the build directory instead, so it is
+not committed: [Generating into the build directory](gradle/generation.md#generating-into-the-build-directory).
 
 ## 4. Install the IDE plugin
 
@@ -158,4 +162,7 @@ Continue with the [IDE overview](ide/overview.md).
 
 prints one report for the catalog and all modules and fails on errors – for example a generated file that was edited
 by hand or is out of date, or a translation with different format arguments. Each module's `check` task also depends
-on its own `checkKmpResources`. See [Tasks and options](gradle/tasks.md).
+on its own `checkKmpResources`, which runs after the build has regenerated the files. To catch an out-of-date file in
+the commit, run `./gradlew kmpResourcesCheck build`: `kmpResourcesCheck` always runs before the build regenerates any
+file, so it sees the committed state. See
+[Tasks and options](gradle/tasks.md#in-ci).

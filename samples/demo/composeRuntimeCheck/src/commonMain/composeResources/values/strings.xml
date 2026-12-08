@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test fixture for the Compose runtime checks (hand-written, not part of kmp-resources.yml). -->
+<resources>
+    <string name="format_mixed">%1$s ran %.2f km in %2$d min (%s, %d, 100%%)</string>
+    <string name="format_positional">Hello %1$s, you have %2$d new messages</string>
+    <string name="greeting_language">Hello</string>
+    <string name="greeting_region">Hello</string>
+    <string name="greeting_numeric_region">Hello</string>
+    <string name="greeting_script">Hello</string>
+    <string name="greeting_script_region">Hello</string>
+</resources>

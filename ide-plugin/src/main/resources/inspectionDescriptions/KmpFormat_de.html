@@ -1,18 +1,18 @@
 <html lang="de">
 <body>
-Meldet fehlende oder nicht übereinstimmende Format-Argumente in Compose Multiplatform Ressourcen-Aufrufen.
+Meldet fehlende oder nicht übereinstimmende Format-Argumente in Aufrufen von String-Ressourcen.
 <p>
-    Bei der Verwendung von <code>stringResource()</code> oder <code>pluralStringResource()</code> prüft diese
-    Code-Analyse die
-    zugrunde liegende XML-Definition auf Format-Platzhalter (wie <code>%s</code> oder <code>%1$d</code>).
-    Stimmt die Anzahl der im Kotlin-Code übergebenen Argumente nicht mit der Anzahl der benötigten Argumente aus der
-    XML-Datei überein,
-    wird ein Fehler markiert.
+    Bei <code>stringResource()</code>, <code>pluralStringResource()</code> und <code>getString()</code> mit
+    <code>Res.string.*</code> (Compose Multiplatform) oder <code>R.string.*</code> (Android) liest diese Code-Analyse
+    die Format-Platzhalter der Ressource und vergleicht ihre Anzahl mit den übergebenen Argumenten.
 </p>
-<p>
-    <i>Hinweis: Im Gegensatz zu Standard-Android/Java unterstützt Compose Multiplatform strikt nur die Format-Suffixe
-        <code>s</code> (String) und <code>d</code> (Dezimal/Zahl).</i>
-</p>
+<ul>
+    <li><b>Compose Multiplatform</b> ersetzt nur Platzhalter der Form <code>%1$s</code> und <code>%1$d</code>; andere
+        bleiben als Text stehen. Davor warnt die Katalog-Prüfung.</li>
+    <li><b>Android</b> zählt jeden <code>java.util.Formatter</code>-Platzhalter, zum Beispiel <code>%1$.2f</code>.</li>
+    <li><code>%%</code> und <code>%n</code> brauchen kein Argument. Aufrufe mit Spread-Argumenten (<code>*args</code>)
+        werden nicht geprüft, weil die Anzahl unbekannt ist.</li>
+</ul>
 <p><b>Beispiel:</b></p>
 <p>XML: <code>&lt;string name="welcome"&gt;Hallo %1$s, du hast %2$d Nachrichten&lt;/string&gt;</code></p>
 <p>

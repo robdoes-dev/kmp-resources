@@ -1,0 +1,2 @@
+dev.robdoes.kmpresources::(?i).*unresolved class com\.intellij\.(psi\.xml\..*|psi\.XmlElementVisitor|ide\.highlighter\.XmlFileType).*
+dev.robdoes.kmpresources::(?i).*package 'com\.intellij\.psi\.xml' is not found.*

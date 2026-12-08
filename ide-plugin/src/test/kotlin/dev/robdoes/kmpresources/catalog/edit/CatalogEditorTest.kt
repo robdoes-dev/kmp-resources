@@ -274,4 +274,76 @@ internal class CatalogEditorTest : BasePlatformTestCase() {
         val after = Files.readString(catalogFile)
         assertFalse(after, after.contains(":app/other"))
     }
+
+    /** Replaces the test catalog by [base] (and [localeFiles], file name → content) in a new directory and loads it. */
+    private fun useCatalog(base: String, localeFiles: Map<String, String> = emptyMap()) {
+        val dir = Files.createTempDirectory("kmpres")
+        catalogFile = dir.resolve("kmp-resources.yml")
+        Files.writeString(catalogFile, base.trimIndent())
+        localeFiles.forEach { (name, text) -> Files.writeString(dir.resolve(name), text.trimIndent()) }
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)
+        KmpResourcesProjectSettings.getInstance(project).state.catalogPath = catalogFile.toString()
+        KmpCatalogService.getInstance(project).requestReload()
+    }
+
+    private fun catalogDirFiles(): Set<String> =
+        Files.list(catalogFile.parent).use { files -> files.map { it.fileName.toString() }.toList().toSet() }
+
+    fun testSaveAboveSplitThresholdKeepsInlineLayoutAndRecommendsSplit() {
+        useCatalog(
+            """
+            schemaVersion: 1
+            defaultLocale: en-US
+            locales: [en-US, de-DE]
+            settings:
+              layout: auto
+              splitThreshold: { maxEntries: 2, maxLocales: 4 }
+            strings:
+              ":app/a": { modules: [":app"], values: { en-US: "A", de-DE: "A" } }
+              ":app/b": { modules: [":app"], values: { en-US: "B", de-DE: "B" } }
+            """,
+        )
+        val state = loaded()
+        assertTrue("at the threshold: no recommendation", state.problems.none { it.code == "split-recommended" })
+        val other = state.catalog.entries.getValue(":app/b")
+
+        // The third entry exceeds maxEntries = 2.
+        val result = runBlocking { editor().apply(CatalogEdit.Upsert(null, other.copy(id = ":app/c", name = "c"))) }
+
+        assertTrue(result is EditResult.Applied)
+        assertEquals("no locale file is created", setOf("kmp-resources.yml"), catalogDirFiles())
+        val yaml = Files.readString(catalogFile)
+        assertTrue(yaml, yaml.contains("layout: auto") && yaml.contains("de-DE: \"B\""))
+        val after = loaded { ":app/c" in it.catalog.entries }
+        val recommendation = after.problems.single { it.code == "split-recommended" }
+        assertTrue(recommendation.message, recommendation.message.contains("./gradlew kmpResourcesSplit"))
+    }
+
+    fun testSaveWithinSplitThresholdKeepsLocaleFilesAndRecommendsMerge() {
+        useCatalog(
+            """
+            schemaVersion: 1
+            defaultLocale: en-US
+            locales: [en-US, de-DE]
+            settings:
+              layout: auto
+              splitThreshold: { maxEntries: 500, maxLocales: 4 }
+            strings:
+              ":app/a": { modules: [":app"], values: { en-US: "A" } }
+            """,
+            mapOf("kmp-resources.de-DE.yml" to "strings:\n  \":app/a\": \"A-de\"\n"),
+        )
+        val state = loaded()
+        assertEquals(dev.robdoes.kmpresources.core.yaml.CatalogLayout.SPLIT, state.layout)
+        val entry = state.catalog.entries.getValue(":app/a")
+
+        val result = runBlocking { editor().apply(CatalogEdit.Upsert(entry, entry.copy(context = "edited"))) }
+
+        assertTrue(result is EditResult.Applied)
+        assertEquals("the locale file is kept", setOf("kmp-resources.yml", "kmp-resources.de-DE.yml"), catalogDirFiles())
+        assertTrue(Files.readString(catalogFile.resolveSibling("kmp-resources.de-DE.yml")).contains("A-de"))
+        val after = loaded { it.catalog.entries[":app/a"]?.context == "edited" }
+        val recommendation = after.problems.single { it.code == "merge-recommended" }
+        assertTrue(recommendation.message, recommendation.message.contains("./gradlew kmpResourcesMerge"))
+    }
 }

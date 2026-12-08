@@ -7,6 +7,10 @@ Studio, CI, code review, other developers without the IDE plugin) sees them, and
 having run. With `generateOnBuild = true` (default) they are regenerated before every build anyway, and
 `kmpResourcesCheck` fails if they are out of date.
 
+Exception: with the experimental [`composeResourcesOutput: build`](gradle/generation.md#generating-into-the-build-directory),
+the XML of Compose Multiplatform modules is generated into the build directory and is neither committed nor checked by
+`kmpResourcesCheck`. Android `res/` files are still committed.
+
 ## Can I still edit the XML by hand?
 
 You can, but the change will not stick: generation skips a hand-edited file with a warning (instead of overwriting
@@ -18,8 +22,10 @@ edits. See [Manual edits](gradle/generation.md#manual-edits).
 
 The catalog is meant to be edited in the IDE, which validates as you type and writes a canonical, diff-friendly
 form. The format is documented and readable, so reviewing it in pull requests or resolving a merge conflict by hand
-is fine – the parser is strict and tells you exactly which line is wrong. Everything, including the list of
-locales, can be changed in the IDE.
+is fine – the parser is strict and tells you exactly which line is wrong. Texts, translations, modules, names,
+comments and the list of locales can be changed in the IDE. `formatted`, `xmlAttributes`, `xmlNamespaces`, `sourceSet`,
+`resolution` and the `settings:` block are edited in the YAML; attributes and namespaces of a hand-edited generated
+file can also be taken over with *Apply edits to catalog*.
 
 ## Does KMP Resources replace Compose Multiplatform resources?
 
@@ -65,11 +71,12 @@ It is designed for the configuration cache and Isolated Projects and requires Gr
 
 Yes, but decide which side is the master of the texts:
 
-- **Catalog as master:** keys, modules and default texts are maintained in KMP Resources; translators work on the
-  per-locale catalog files (`layout: split` gives one file per language), which you exchange with the platform.
-- **Platform as master:** then the platform writes translations, and the catalog must be updated from it. A direct
-  synchronization with hosted string services is an idea for the [future](roadmap.md); today this needs your own
-  tooling.
+- **Catalog as master (recommended):** keys, modules and default texts are maintained in KMP Resources.
+  `./gradlew kmpResourcesExport` writes XLIFF 1.2 files for translators or the platform, and
+  `./gradlew kmpResourcesTranslationImport` reads the translations back – with a dry run, a report and a backup. See
+  [Translation platforms (XLIFF)](translation.md), including a Crowdin recipe.
+- **Platform as master:** the platform owns keys and texts, and KMP Resources only adds little. A live
+  synchronization with hosted string services (API instead of files) is an idea for the [future](roadmap.md).
 
 Do not let a platform write directly into generated XML files – those changes would be detected as manual edits.
 

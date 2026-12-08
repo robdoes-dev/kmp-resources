@@ -10,7 +10,8 @@ import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.components.JBList
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import org.jetbrains.annotations.VisibleForTesting
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
@@ -26,7 +27,10 @@ import javax.swing.JComponent
 internal class LocalesDialog(private val project: Project, private val catalog: Catalog) : DialogWrapper(project) {
 
     private val model = CollectionListModel(catalog.locales.toMutableList())
-    private val list = JBList(model).apply {
+
+    /** The locale list; visible to tests, which read the rendered lines (headless dialogs have no content pane). */
+    @VisibleForTesting
+    internal val list = JBList(model).apply {
         cellRenderer = textListRenderer { locale ->
             val count = translations(locale)
             buildString {

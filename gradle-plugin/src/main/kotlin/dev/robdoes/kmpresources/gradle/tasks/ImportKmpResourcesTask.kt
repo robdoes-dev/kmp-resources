@@ -8,7 +8,9 @@ import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
+import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.core.yaml.CatalogWriter
+import dev.robdoes.kmpresources.gradle.internal.BackupPaths
 import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
 import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
@@ -88,11 +90,9 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
         val ignore = IgnoreSupport(rootDir.get().asFile)
         val (ignoredSources, sources) = scanSources().partition { ignore.isIgnored(sourceFile(modules.get(), it)) }
         val ignoredLines = ignoredSources.map { "${it.displayPath} (${ignore.ruleFor(sourceFile(modules.get(), it))})" }
-        val mixedPlatform = sources.groupBy { it.module }.filterValues { list -> list.map { it.platform }.distinct().size > 1 }.keys
-        val result = XmlImporter.import(sources.filter { it.module !in mixedPlatform }, locale)
-        val extraBlocking = mixedPlatform.map {
-            "$it has string resources in both composeResources and res directories; this is not supported yet, the module was not imported"
-        } + mixedFiles(sources)
+        // Modules with strings in both res and composeResources are left out and reported by the core import itself.
+        val result = XmlImporter.import(sources, locale)
+        val extraBlocking = mixedFiles(sources)
 
         val report = renderReport(result, sources, extraBlocking, ignoredLines)
         val reportFile = workDir.get().asFile.resolve("import-report.md").apply { parentFile.mkdirs(); writeText(report) }
@@ -149,14 +149,17 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
         // 1. Back up every source file that will be touched, and the old catalog if any.
         sources.forEach { source ->
             val file = sourceFile(moduleDirs, source)
-            val modulePart = source.module.value.removePrefix(":").replace(':', '/')
             val relative = "${source.platform.valuesDir(source.sourceSet, source.folder)}/${source.fileName}"
-            file.copyTo(backupRoot.resolve("$modulePart/$relative"), overwrite = true)
+            // The root project `:` goes to `_root/`; the target is checked to stay inside backupRoot.
+            val moduleBackup = BackupPaths.moduleDir(backupRoot, source.module)
+            file.copyTo(BackupPaths.resolveInside(moduleBackup, relative), overwrite = true)
         }
-        catalogFiles.allFiles.filter { it.isFile }.forEach { it.copyTo(backupRoot.resolve("catalog/${it.name}"), overwrite = true) }
+        catalogFiles.allFiles.filter { it.isFile }.forEach { it.copyTo(BackupPaths.resolveInside(backupRoot, "catalog/${it.name}"), overwrite = true) }
 
-        // 2. Write the catalog.
-        val written = CatalogWriter(catalogFiles.fileNames).write(result.catalog)
+        // 2. Write the catalog. A new catalog picks its layout from the split threshold (`layout: auto`); one replaced
+        //    with --overwrite-catalog keeps the layout it is stored in, so the switch stays an explicit step.
+        val existingLayout = if (catalogFiles.exists()) catalogFiles.layout else null
+        val written = CatalogWriter(catalogFiles.fileNames).write(result.catalog, CatalogLayout.resolve(result.catalog, existingLayout))
         catalogFiles.localeFiles.forEach { it.delete() }
         written.forEach { (name, content) -> File(catalogFiles.baseFile.parentFile, name).writeText(content) }
         logger.lifecycle("KMP Resources: wrote {}", catalogFiles.baseFile)
@@ -176,7 +179,7 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
                 platform = platform,
                 catalogFileName = catalogFiles.baseFile.name,
                 defaultFileName = result.catalog.settings.defaultFileName,
-                backupDir = backupRoot.resolve("regenerated${module.value.replace(':', '/')}"),
+                backupDir = BackupPaths.moduleDir(BackupPaths.resolveInside(backupRoot, "regenerated"), module),
                 adoptExisting = true,
                 ignore = IgnoreSupport(rootDir.get().asFile),
             ).apply(ResourceGenerator.plan(result.catalog, module, platform, moduleSourceSets.getValue(module)))
@@ -217,8 +220,18 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
             report.legacyEscapes,
         )
         section("Ignored via ${dev.robdoes.kmpresources.core.ignore.IgnoreRules.FILE_NAME} – never imported or touched", ignored)
+        section(
+            "Warning – tools:* attributes differ per locale; the default locale's ones are kept and written into every values folder",
+            report.toolsAttributeWarnings,
+        )
         section("Not imported", report.skipped)
-        if (report.blocking.isEmpty() && extraBlocking.isEmpty()) appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
+        if (report.blocking.isEmpty() && extraBlocking.isEmpty()) {
+            if (report.toolsAttributeWarnings.isEmpty()) {
+                appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
+            } else {
+                appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file, except the tools:* attributes listed above.")
+            }
+        }
     }
 
     private fun StringBuilder.section(title: String, lines: List<String>) {

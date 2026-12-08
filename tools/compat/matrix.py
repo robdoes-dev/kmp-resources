@@ -63,6 +63,9 @@ def patch(dir, gradle, agp, kotlin, cmp, sdk):
          lambda s: re.sub(r"distributionUrl=.*", f"distributionUrl=https\\://services.gradle.org/distributions/gradle-{gradle}-bin.zip", s))
     # The foojay resolver is not needed (JDK 21 is installed) and its newest version requires a newer Gradle.
     edit("settings.gradle.kts", lambda s: re.sub(r'\s*id\("org.gradle.toolchains.foojay-resolver-convention"\) version "[^"]+"', "", s))
+    if tuple(int(p) for p in cmp.split("-")[0].split(".")[:2]) < (1, 12):
+        # composeRuntimeCheck holds hand-written values-b+… folders, which Compose reads only since 1.12.0.
+        edit("settings.gradle.kts", lambda s: s.replace('include(":composeRuntimeCheck")', ""))
     if agp8:
         # AGP 8 has no built-in Kotlin: the Android module needs the Kotlin Android plugin.
         edit("build.gradle.kts", lambda s: s.replace("    alias(libs.plugins.android.application) apply false\n",

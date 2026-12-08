@@ -77,6 +77,7 @@ nav:
       - Tasks and options: gradle/tasks.md
       - Generation: gradle/generation.md
       - Importing existing XML: gradle/import.md
+      - Translation platforms (XLIFF): translation.md
   - IDE plugin:
       - ide/overview.md
       - Catalog table: ide/catalog-table.md
@@ -85,6 +86,10 @@ nav:
       - Settings: ide/settings.md
   - Reference:
       - Compatibility: compatibility.md
+      - Quality and testing: quality.md
       - Comparison: comparison.md
       - FAQ: faq.md
       - Roadmap: roadmap.md
+
+hooks:
+  - docs/hooks/plugin_version.py

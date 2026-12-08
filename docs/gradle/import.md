@@ -73,8 +73,9 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *Name clashes* | Same name, different texts in different modules; kept as separate entries. | no |
 | *Duplicate values* | Different names, same text; merge candidates. | no |
 | *Old escapes* | `\'` or `\"` in Compose files, which Compose shows literally. Imported unchanged; fix the text in the catalog. | no |
+| *Warning – tools:\* attributes differ per locale* | One line per entry whose `tools:*` attributes differ between `values*` folders; the default locale's ones are kept ([details](#attributes-that-differ-per-locale)). | no |
 | *Ignored via .kmpresourcesignore* | Files excluded by the ignore file. | no |
-| *Not imported* | Directories without locale qualifier, and files that also contain non-string resources (informational). | no |
+| *Not imported* | Directories without locale qualifier, e.g. `values-night` (informational). Files that also contain non-string resources are listed here too, but they block `--apply` (see [Blocking findings](#blocking-findings)). | no |
 
 ### Blocking findings
 
@@ -83,17 +84,76 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *… contains markup (e.g. `<b>`, `<xliff:g>`), which the catalog cannot represent yet* | Remove the markup or exclude the file for now. |
 | *… mixes string resources with N other resource(s) (colors, dimens, …); move those into a separate file first* | Move colors, dimensions etc. into their own file in the same directory. |
 | *… is a string here but a plural elsewhere in :module* | Use one type per name within a module. |
-| *… is defined twice for 'de-DE' in :module with different values* | Remove one of the definitions. |
+| *… is defined twice for 'de-DE' in :module with different values* (or *different attributes*, e.g. `product` variants) | Remove one of the definitions. |
+| *… 'title' is defined twice for 'pt-BR' in :module (also in values-pt-rBR/plurals.xml); remove one of the definitions* | The same name with the same text in two files of one directory (or in one file twice). The catalog keeps one definition, so regenerating would drop the other. Remove one; Compose Multiplatform fails at runtime on such a string anyway ("has more than one file"). |
+| *:module: '…' has different attributes per locale (values: formatted="false"; values-de: no attributes) …* | `formatted` and other attributes such as `product` are kept once per entry ([XML attributes](../catalog/format.md#xml-attributes)); make them the same in every `values*` folder ([example](#attributes-that-differ-per-locale)). `tools:*` attributes do not block. |
+| *… 'tasks_left' has the attribute 'tools:ignore' on an &lt;item&gt;, which the catalog cannot represent yet* | Attributes on the `<item>` of a `<plurals>` or `<string-array>` are not kept, except `quantity` on plural items. Remove the attribute from the item; an attribute on the `<plurals>` or `<string-array>` element itself is kept. |
+| *… 'tasks_left' has an &lt;item&gt; with an invalid quantity ('ones'); use one of zero, one, two, few, many, other* (or *missing* for an item without `quantity`) | Write `quantity` as exactly one of these categories (lower case, no spaces) or remove the item. AAPT2 rejects a missing or unknown quantity, so on Android such a file did not build before the import either. |
+| *… 'tasks_left' has more than one &lt;item&gt; with the quantity 'one'; keep one* | Remove all but one item per quantity. AAPT2 rejects a duplicate quantity as well. |
+| *… 'sizes' contains &lt;string&gt; next to its items; only &lt;item&gt; (and &lt;skip&gt;, &lt;eat-comment&gt;) can be imported* | A `<plurals>` or `<string-array>` may only contain `<item>`, `<skip>` and `<eat-comment>`, as in AAPT2. Turn the element into an `<item>` or remove it. |
+| *… uses the attribute 'my:x', but the prefix 'my' is not declared on <resources>* | Declare the namespace on `<resources>`. |
+| *… declares the namespace 'xmlns:my' on the element …* | Move the declaration to `<resources>`. |
+| *The namespace prefix 'my' is bound to different URIs …* | Use one prefix per namespace URI across the imported files (`tools` only for `http://schemas.android.com/tools`). |
 | *:module has string resources in both composeResources and res directories; this is not supported yet* | Keep a module's strings in one resource system. |
 | *… would change after regeneration; missing: … changed: …* | Usually a consequence of one of the above; otherwise please report it. |
 | XML parse errors | Fix the broken file. |
+
+### Attributes that differ per locale
+
+The catalog keeps `formatted` and the other attributes once per entry and writes them into every locale's file.
+
+**`tools:*` attributes** (namespace `http://schemas.android.com/tools`) that differ between `values*` folders do not
+block. The build tools remove them when they build the app, so they have "no effect on your APK size or runtime
+behavior"; `tools:ignore` is read by Lint only ([Android: Tools attributes
+reference](https://developer.android.com/studio/write/tool-attributes)). The catalog keeps the `tools:*` attributes of
+the default locale's `values/` folder, and the report lists a warning per entry:
+
+```xml
+<!-- values/strings.xml -->
+<string name="colour">Colour</string>
+
+<!-- values-de/strings.xml -->
+<string name="colour" tools:ignore="Typos">Farbe</string>
+```
+
+```text
+## Warning – tools:* attributes differ per locale; the default locale's ones are kept and written into every values folder (1)
+- :app: 'colour' has different tools:* attributes per locale (values-de: tools:ignore="Typos"; values: no attributes); the catalog keeps those of values (no tools:* attributes), so regenerating writes them into every values folder
+```
+
+After `--apply`, `values-de/strings.xml` is generated without `tools:ignore="Typos"`, so Lint may report the warning
+that the attribute suppressed. To keep it, add `tools:ignore="Typos"` to the `values/` definition before the import, or
+to the entry's `xmlAttributes` afterwards; every generated locale file then carries it. The verification that
+regenerating reproduces the original files leaves the `tools:*` attributes of these entries out and compares
+everything else; the generated files carry a marker hash of what was written, so the dropped attribute is not
+reported as a hand edit later.
+
+**Every other attribute** that differs between `values*` folders blocks, for example `formatted`:
+
+```xml
+<!-- values/strings.xml -->
+<string name="page_of" formatted="false">%s of %s</string>
+
+<!-- values-de/strings.xml -->
+<string name="page_of">%1$s von %2$s</string>
+```
+
+```text
+:app: 'page_of' has different attributes per locale (values-de: no attributes; values: formatted="false"); the catalog keeps one set per entry, so regenerating would change some files. Make them the same in every values folder first
+```
+
+Make the attributes the same in every `values*` folder before the import: add `formatted="false"` to `values-de/`,
+or remove it from `values/` and use positional arguments there too.
 
 ## Applying
 
 With `--apply` and no blocking findings, the task:
 
-1. **backs up** every source file and an existing catalog to `build/kmpResources/backup/import-<timestamp>/`;
-2. **writes the catalog** in the layout that `settings.layout` (default `auto`) asks for;
+1. **backs up** every source file and an existing catalog to `build/kmpResources/backup/import-<timestamp>/`
+   (one sub folder per module path, `_root/` for the root project `:`, and `catalog/` for the old catalog);
+2. **writes the catalog** in the layout that `settings.layout` (default `auto`) asks for: a new catalog above the
+   [split threshold](../catalog/layout.md#choosing-the-layout) gets one file per locale, otherwise one file; a catalog
+   replaced with `--overwrite-catalog` keeps its layout;
 3. **consolidates** directories that contain several string files into one (keeping `strings.xml` if present);
 4. **takes over** the remaining files: they are rewritten with the KMP Resources marker, keeping their names. Their
    resources are unchanged – that is what the verification guarantees. Files excluded by `.kmpresourcesignore` are

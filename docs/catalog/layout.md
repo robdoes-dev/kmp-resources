@@ -21,12 +21,12 @@ readable.
 
     ```text
     kmp-resources.yml
-    kmp-resources.de-DE.yml
+    kmp-resources.de.yml
     kmp-resources.fr-FR.yml
     ```
 
-    ```yaml title="kmp-resources.de-DE.yml"
-    # KMP Resources – translations for 'de-DE'. Edit via the KMP Resources IDE plugin; keys are defined in kmp-resources.yml.
+    ```yaml title="kmp-resources.de.yml"
+    # KMP Resources – translations for 'de'. Edit via the KMP Resources IDE plugin; keys are defined in kmp-resources.yml.
     strings:
       generic_save: "Speichern"
       ":feature:timer/remaining":
@@ -57,15 +57,27 @@ settings:
     maxLocales: 4
 ```
 
+A catalog fits one file while it has **at most** `maxEntries` entries and **at most** `maxLocales` locales (the
+default locale counts). With the defaults, 500 entries and 4 locales still fit one file; the 501st entry or a fifth
+locale exceeds the threshold.
+
 | `layout` | Behaviour |
 |---|---|
-| `inline` | Always one file. If the catalog exceeds the threshold, the validator suggests splitting (`split-recommended`). |
-| `split` | Always one file per non-default locale. |
-| `auto` (default) | One file while the catalog has at most `maxEntries` entries and at most `maxLocales` locales; above that, one file per locale. |
+| `inline` | Always one file. Above the threshold, the validator recommends splitting (`split-recommended`). |
+| `split` | Always one file per non-default locale. No recommendation. |
+| `auto` (default) | A **new** catalog starts with one file if it fits the threshold, otherwise with one file per locale. An **existing** catalog keeps the layout it is stored in; the validator recommends the other layout when it fits better (`split-recommended` above the threshold, `merge-recommended` within it). |
 
-The layout is applied whenever the catalog is written – by the IDE after an edit, or by the import. With `auto`,
-the switch to split files happens automatically on the first save after the threshold is exceeded; files that are no
-longer needed are deleted.
+The layout is applied whenever the catalog is written – by the IDE after an edit, or by the import. With `auto`, an
+edit never creates or deletes locale files just because the catalog crossed the threshold: such a switch would turn a
+one-line change into a diff over several files. The warning names the command that switches:
+
+```text
+warning: The catalog has 501 keys and 3 locales (split threshold: at most 500 keys and 4 locales per file);
+one file per locale is recommended. Run './gradlew kmpResourcesSplit' to split it
+```
+
+A catalog counts as new when its base file does not exist yet, for example on the first `kmpResourcesImport --apply`.
+An import with `--overwrite-catalog` replaces an existing catalog and keeps its layout.
 
 ## Switching explicitly
 
@@ -75,7 +87,8 @@ longer needed are deleted.
 ```
 
 Both tasks rewrite the catalog files in place, store the chosen layout in `settings.layout` (so the IDE keeps it)
-and remove locale files that are no longer used. The catalog content does not change and no resources are
+and remove locale files that are no longer used. This is the only way the layout of an existing catalog changes. The
+IDE has no action for it; run the task from the terminal or the Gradle tool window. The catalog content does not change and no resources are
 regenerated.
 
 ## Custom file name

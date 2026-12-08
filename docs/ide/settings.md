@@ -28,7 +28,8 @@ These are personal preferences (per developer, for all projects).
 
 | Setting | Default | Description |
 |---|---|---|
-| Regenerate affected modules after saving | on | After every change in the IDE, run `kmpResourcesSync -Pmod=<affected modules>` in the background. When off, a notification reminds you to sync. |
+| Regenerate affected modules after saving | on | After every change in the IDE, write the generated XML of the affected modules in the same undoable step (Gradle only for new Compose accessor names and for modules the IDE cannot generate, see [How the IDE keeps in sync](overview.md#how-the-ide-keeps-in-sync)). When off, a notification reminds you to sync. |
+| Update Res accessors after edits | Batched | When a new, renamed or removed entry changes the `Res.*` names of a Compose Multiplatform module, Gradle runs only the module's accessor tasks (see [How the IDE keeps in sync](overview.md#how-the-ide-keeps-in-sync)). **Batched**: one run 1.5 s after the last edit, for all modules changed in the meantime. **Immediately**: the run starts right after each edit. **Off**: no Gradle run; the accessors follow with the next build or Gradle sync. In every mode only one run is in flight at a time. |
 | Ask before discarding unsaved changes in edit dialogs | on | Confirmation when closing the edit dialog with changes. |
 | Mark name clashes and duplicate values in the table | on | Show the clash and duplicate icons in the status column. |
 

@@ -58,7 +58,7 @@ module. It is not offered for names defined in ignored files.
 
 | Inspection | Group | What it checks |
 |---|---|---|
-| KMP format argument linter | Kotlin | Calls of `stringResource(…)` and `pluralStringResource(…)` pass as many format arguments as the resource expects (`%1$s`, `%d`, …). Error by default. |
+| KMP format argument linter | Kotlin | Calls of `stringResource(…)`, `pluralStringResource(…)` and `getString(…)` pass as many format arguments as the resource expects. `Res.*` counts only `%1$s` / `%1$d` (what Compose replaces), `R.*` every `java.util.Formatter` specifier. Spread arguments (`*args`) are not checked. Error by default. |
 | KMP Duplicate Resource Key | XML | A resource name defined twice in the same XML file under `values*`. Quick fix: remove the duplicate. |
 
 Enable, disable or change the severity under **Settings → Editor → Inspections**. Format arguments of translations

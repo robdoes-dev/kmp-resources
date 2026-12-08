@@ -2,9 +2,9 @@ package dev.robdoes.kmpresources.gradle.tasks
 
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
-import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
-import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.gradle.internal.CatalogService
+import dev.robdoes.kmpresources.gradle.internal.ComposeVersionInfo
 import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleChecker
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
@@ -34,6 +34,10 @@ public abstract class CheckKmpResourcesTask : DefaultTask() {
     @get:Internal
     public abstract val catalogFile: RegularFileProperty
 
+    /** Shared service that parses and validates the catalog once per build. */
+    @get:Internal
+    public abstract val catalogService: Property<CatalogService>
+
     /** Gradle path of this module. */
     @get:Input
     public abstract val modulePath: Property<String>
@@ -47,6 +51,11 @@ public abstract class CheckKmpResourcesTask : DefaultTask() {
     @get:Optional
     public abstract val platform: Property<ResourcePlatform>
 
+    /** Version of the module's Compose Multiplatform Gradle plugin, if applied and detectable (see `generateKmpResources`). */
+    @get:Input
+    @get:Optional
+    public abstract val composeVersion: Property<String>
+
     /** Root directory of the build (location of `.kmpresourcesignore`). */
     @get:Internal
     public abstract val rootDir: DirectoryProperty
@@ -54,17 +63,13 @@ public abstract class CheckKmpResourcesTask : DefaultTask() {
     @TaskAction
     public fun check() {
         val module = ModulePath.parse(modulePath.get())
-        val catalogFiles = CatalogFiles(catalogFile.get().asFile)
-        if (!catalogFiles.exists()) return
-        val catalog = when (val result = catalogFiles.parse()) {
-            is CatalogParseResult.Success -> result.catalog
-            is CatalogParseResult.Failure -> throw GradleException("KMP Resources catalog is invalid:\n${result.problems.format()}")
-        }
+        val loaded = catalogService.get().load(catalogFile.get().asFile) ?: return
+        val catalog = loaded.catalog ?: throw GradleException("KMP Resources catalog is invalid:\n${loaded.readProblems.format()}")
         if (module !in catalog.modules) return
 
         val directory = moduleDir.get().asFile
-        val problems = ModuleChecker(catalog, catalogFiles, IgnoreSupport(rootDir.get().asFile))
-            .moduleProblems(module, directory, platform.orNull ?: PlatformDetection.fromDisk(directory))
+        val problems = ModuleChecker(catalog, loaded.files, IgnoreSupport(rootDir.get().asFile), loaded.validation)
+            .moduleProblems(module, directory, platform.orNull ?: PlatformDetection.fromDisk(directory), ComposeVersionInfo.Known(composeVersion.orNull))
         val warnings = problems.filter { it.severity == CatalogProblem.Severity.WARNING }
         if (warnings.isNotEmpty()) logger.warn("KMP Resources warnings for {}:\n{}", module, warnings.format())
         val errors = problems.filter { it.severity == CatalogProblem.Severity.ERROR }

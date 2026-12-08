@@ -22,7 +22,11 @@ internal object GradleResourceSync {
 
     private val GRADLE = ProjectSystemId("GRADLE")
 
-    /** Runs `kmpResourcesSync -Pmod=…`: only the given modules are regenerated. */
+    /**
+     * Runs `kmpResourcesSync -Pmod=…`: only the given modules are regenerated. Catalog edits use it only as a fallback
+     * for modules the IDE cannot generate itself (see [GeneratedResources]), because `-Pmod` changes the Gradle
+     * properties and therefore invalidates the configuration cache.
+     */
     fun sync(project: Project, modules: Collection<ModulePath>, onDone: (Boolean) -> Unit = {}) {
         if (modules.isEmpty()) return
         run(project, "kmpResourcesSync", "-Pmod=" + modules.distinct().sorted().joinToString(",") { it.value }, onDone)
@@ -45,6 +49,15 @@ internal object GradleResourceSync {
     /** Runs `kmpResourcesImport` without `--apply`: writes `build/kmpResources/import-report.md`, changes nothing. */
     fun importDryRun(project: Project, defaultLocale: LocaleTag, onDone: (Boolean) -> Unit = {}) =
         run(project, "kmpResourcesImport --default-locale=${defaultLocale.value}", "", onDone)
+
+    /**
+     * Runs the Gradle task paths [tasks] in one build, without project properties (the configuration cache stays
+     * valid). Used for the Compose accessor tasks, see [ComposeAccessorTasks].
+     */
+    fun runTasks(project: Project, tasks: List<String>, onDone: (Boolean) -> Unit = {}) {
+        if (tasks.isEmpty()) return onDone(true)
+        run(project, tasks.joinToString(" "), "", onDone)
+    }
 
     /** Syncs the Gradle project, e.g. after a plugin was added to the settings script. */
     fun syncProject(project: Project, onDone: (Boolean) -> Unit = {}) {

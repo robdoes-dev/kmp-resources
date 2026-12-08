@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC fixture, hand-made for KMP Resources tests (see SOURCES.md). -->
+<resources>
+    <string name="title">Tasks</string>
+    <!-- The same quantity twice. -->
+    <plurals name="tasks_left">
+        <item quantity="one">One task left</item>
+        <item quantity="one">Only one task left</item>
+        <item quantity="other">%d tasks left</item>
+    </plurals>
+    <!-- An element other than <item> next to the items. -->
+    <plurals name="files">
+        <item quantity="one">A file</item>
+        <b>bold</b>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <string-array name="sizes">
+        <item>Small</item>
+        <string>Medium</string>
+        <item>Large</item>
+    </string-array>
+</resources>

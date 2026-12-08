@@ -1,18 +1,22 @@
 package dev.robdoes.kmpresources.gradle.tasks
 
+import dev.robdoes.kmpresources.core.generate.ModuleSync
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.ModulePath
-import dev.robdoes.kmpresources.core.yaml.CatalogParseResult
-import dev.robdoes.kmpresources.gradle.internal.CatalogFiles
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
+import dev.robdoes.kmpresources.gradle.internal.CatalogService
 import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleChecker
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.internal.format
+import dev.robdoes.kmpresources.gradle.internal.moduleXmlFiles
 import dev.robdoes.kmpresources.gradle.internal.render
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
@@ -31,6 +35,10 @@ public abstract class CheckAllKmpResourcesTask : DefaultTask() {
     @get:Internal
     public abstract val catalogFile: RegularFileProperty
 
+    /** Shared service that parses and validates the catalog once per build. */
+    @get:Internal
+    public abstract val catalogService: Property<CatalogService>
+
     /** All modules of the build: Gradle path → project directory. */
     @get:Input
     public abstract val modules: MapProperty<String, String>
@@ -41,17 +49,21 @@ public abstract class CheckAllKmpResourcesTask : DefaultTask() {
 
     @TaskAction
     public fun checkAll() {
-        val catalogFiles = CatalogFiles(catalogFile.get().asFile)
-        if (!catalogFiles.exists()) {
-            logger.lifecycle("KMP Resources: no catalog at {} (run kmpResourcesImport to create one)", catalogFiles.baseFile)
+        val baseFile = catalogFile.get().asFile
+        val loaded = catalogService.get().load(baseFile) ?: run {
+            logger.lifecycle("KMP Resources: no catalog at {} (run kmpResourcesImport to create one)", baseFile)
             return
         }
-        val catalog = when (val result = catalogFiles.parse()) {
-            is CatalogParseResult.Success -> result.catalog
-            is CatalogParseResult.Failure -> throw GradleException("KMP Resources catalog is invalid:\n${result.problems.format()}")
-        }
+        val catalog = loaded.catalog ?: throw GradleException("KMP Resources catalog is invalid:\n${loaded.readProblems.format()}")
         val moduleDirs = modules.get().entries.associate { (path, dir) -> ModulePath.parse(path) to File(dir) }
-        val result = ModuleChecker(catalog, catalogFiles, IgnoreSupport(rootDir.get().asFile)).checkAll(moduleDirs) { _, dir -> PlatformDetection.fromDisk(dir) }
+        val composeToBuild = catalog.settings.composeResourcesOutput == ComposeResourcesOutput.BUILD
+        val result = ModuleChecker(catalog, loaded.files, IgnoreSupport(rootDir.get().asFile), loaded.validation).checkAll(moduleDirs) { _, dir ->
+            val platform = PlatformDetection.fromDisk(dir)
+            // This task cannot see the modules' plugins. With composeResourcesOutput: build, a Compose module may keep
+            // no composeResources directory in src/ at all, so an Android res/ directory without any generated file
+            // may belong to a Compose module: its files are left to the module's own checkKmpResources.
+            if (composeToBuild && platform == ResourcePlatform.ANDROID && !ModuleSync.hasGeneratedFiles(moduleXmlFiles(dir, platform, ignore = null))) null else platform
+        }
         val report = result.render()
         if (result.hasErrors) throw GradleException(report)
         logger.lifecycle(report)

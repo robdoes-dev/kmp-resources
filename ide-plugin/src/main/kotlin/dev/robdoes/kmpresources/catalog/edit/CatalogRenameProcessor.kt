@@ -10,10 +10,10 @@ import com.intellij.psi.PsiElement
 import com.intellij.refactoring.rename.RenamePsiElementProcessor
 import dev.robdoes.kmpresources.catalog.CatalogLookup
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
-import dev.robdoes.kmpresources.core.infrastructure.resolver.KmpResourceResolver
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.index.KmpResourceResolver
 import dev.robdoes.kmpresources.core.model.CatalogEntry
-import dev.robdoes.kmpresources.domain.model.ComposeMultiplatformSystem
+import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.settings.KmpResourcesSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,7 +51,7 @@ internal class CatalogRenameProcessor : RenamePsiElementProcessor() {
         val receiver = property.receiverTypeReference?.text ?: return null
         val name = property.name ?: return null
         val resolved = KmpResourceResolver.parseAccessor("$receiver.$name") ?: return null
-        if (resolved.system != ComposeMultiplatformSystem) return null
+        if (resolved.system != ResourcePlatform.COMPOSE) return null
         return CatalogLookup.find(element.project, resolved.key, resolved.xmlTag, property.containingFile?.virtualFile)
     }
 

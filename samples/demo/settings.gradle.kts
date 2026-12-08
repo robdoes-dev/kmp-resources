@@ -21,7 +21,7 @@ dependencyResolutionManagement {
 
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-    id("dev.rob-does.kmp-resources") version "2.0.1"
+    id("dev.rob-does.kmp-resources") version "2.1.0"
 }
 
 include(":composeApp")
@@ -29,3 +29,5 @@ include(":core:designsystem")
 include(":feature:timer")
 include(":feature:settings")
 include(":androidApp")
+// Test-only module: verifies the Compose resources runtime behaviour KMP Resources relies on (jvmTest).
+include(":composeRuntimeCheck")

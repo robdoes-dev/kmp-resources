@@ -1,0 +1,4 @@
+# translate-toolkit for TranslateToolkitCompatibilityTest (core) and translate_toolkit_roundtrip.py.
+# Keep the version in sync with PINNED_VERSION in the test and with docs/translation.md.
+translate-toolkit==3.21.2
+lxml==6.2.1

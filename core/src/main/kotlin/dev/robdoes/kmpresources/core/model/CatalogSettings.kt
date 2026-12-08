@@ -10,16 +10,21 @@ package dev.robdoes.kmpresources.core.model
  *     maxEntries: 500
  *     maxLocales: 4
  *   defaultFileName: "strings.xml"
+ *   composeResourcesOutput: source   # source | build
  * ```
  *
  * @property layout how the catalog is distributed over files.
- * @property splitThreshold when [LayoutMode.AUTO] switches to one file per locale.
+ * @property splitThreshold which layout fits the catalog's size: the initial layout of a new catalog with
+ *   [LayoutMode.AUTO], and the threshold for the split / merge recommendation.
  * @property defaultFileName file name for newly created string resource files; existing files keep their name.
+ * @property composeResourcesOutput where the XML of Compose Multiplatform modules is generated: into the source tree
+ *   (committed) or into the build directory (not committed). Android `res/` files always go into the source tree.
  */
 public data class CatalogSettings(
     val layout: LayoutMode = LayoutMode.AUTO,
     val splitThreshold: SplitThreshold = SplitThreshold(),
     val defaultFileName: String = DEFAULT_FILE_NAME,
+    val composeResourcesOutput: ComposeResourcesOutput = ComposeResourcesOutput.SOURCE,
 ) {
     public companion object {
         /** Default for [defaultFileName]. */
@@ -39,7 +44,11 @@ public enum class LayoutMode(public val yamlName: String) {
     /** Always one file per non-default locale. */
     SPLIT("split"),
 
-    /** One file until [SplitThreshold] is exceeded, then one file per locale. */
+    /**
+     * A new catalog starts with one file per locale if it exceeds [SplitThreshold], otherwise with one file. An
+     * existing catalog keeps the layout it is stored in; when the other layout would fit its size better, the
+     * validator recommends switching.
+     */
     AUTO("auto"),
     ;
 
@@ -50,10 +59,34 @@ public enum class LayoutMode(public val yamlName: String) {
 }
 
 /**
+ * Where the string resource XML of Compose Multiplatform modules is generated (`settings.composeResourcesOutput`).
+ *
+ * @property yamlName the value used for `composeResourcesOutput:`.
+ */
+public enum class ComposeResourcesOutput(public val yamlName: String) {
+    /** Into `src/<sourceSet>/composeResources/values*`, committed with the code (default). */
+    SOURCE("source"),
+
+    /**
+     * Into the module's build directory, registered with Compose Multiplatform as the source set's resource directory
+     * (`compose.resources.customDirectory`, Compose 1.7.0+); the generated XML is not committed.
+     */
+    BUILD("build"),
+    ;
+
+    public companion object {
+        /** Resolves a `composeResourcesOutput:` value, or `null` if unknown. */
+        public fun fromYamlName(name: String): ComposeResourcesOutput? = entries.firstOrNull { it.yamlName == name }
+    }
+}
+
+/**
  * Size limits of a single-file catalog.
  *
- * @property maxEntries number of entries above which a split is used / recommended.
- * @property maxLocales number of locales above which a split is used / recommended.
+ * A catalog fits one file while it has **at most** [maxEntries] entries and **at most** [maxLocales] locales.
+ *
+ * @property maxEntries number of entries above which a split is used (new catalog) or recommended.
+ * @property maxLocales number of locales above which a split is used (new catalog) or recommended.
  */
 public data class SplitThreshold(val maxEntries: Int = 500, val maxLocales: Int = 4) {
 

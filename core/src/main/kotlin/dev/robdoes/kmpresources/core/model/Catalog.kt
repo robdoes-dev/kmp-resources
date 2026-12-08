@@ -19,6 +19,12 @@ package dev.robdoes.kmpresources.core.model
  * @property duplicates ids of other entries with the same type and default value, maintained by the tooling as a
  *   merge hint for the IDE. Informational only; it does not affect generation.
  * @property resolution how a name clash with other entries was resolved, or `null` if not (yet) resolved.
+ * @property formatted `false` tells AAPT2 not to treat the text as a format string; rendered as
+ *   `formatted="false"` in every locale. Needed for texts with several non-positional placeholders (`%s of %s`),
+ *   which AAPT2 rejects otherwise.
+ * @property xmlAttributes further attributes written on the generated element in every locale, by qualified name
+ *   (e.g. `tools:ignore` → `MissingTranslation`, `product` → `tablet`). Prefixes other than `tools` and `xml`
+ *   must be declared in [Catalog.xmlNamespaces]. `name`, `translatable` and `formatted` are not allowed here.
  */
 public data class CatalogEntry(
     val id: String,
@@ -32,6 +38,8 @@ public data class CatalogEntry(
     val xmlComment: Boolean = false,
     val duplicates: List<String> = emptyList(),
     val resolution: ClashResolution? = null,
+    val formatted: Boolean = true,
+    val xmlAttributes: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -91,6 +99,8 @@ public object EntryIds {
  * @property locales all locales of the project, including [defaultLocale], in declaration order.
  * @property entries all resources keyed by [CatalogEntry.id], sorted by id.
  * @property settings team-wide settings from the `settings:` block.
+ * @property xmlNamespaces namespace URIs by prefix for the prefixed [CatalogEntry.xmlAttributes] (e.g.
+ *   `my` → `urn:example:custom`). The `tools` prefix is predefined and needs no entry.
  */
 public data class Catalog(
     val defaultLocale: LocaleTag,
@@ -98,6 +108,7 @@ public data class Catalog(
     val entries: Map<String, CatalogEntry>,
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val settings: CatalogSettings = CatalogSettings(),
+    val xmlNamespaces: Map<String, String> = emptyMap(),
 ) {
 
     /** All modules referenced by at least one entry, sorted. */

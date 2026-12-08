@@ -6,7 +6,7 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.vfs.VirtualFile
 import dev.robdoes.kmpresources.core.ignore.IgnoreRules
-import dev.robdoes.kmpresources.core.infrastructure.i18n.KmpResourcesBundle.message
+import dev.robdoes.kmpresources.KmpResourcesBundle.message
 
 /**
  * Project view context menu on resource XML files: "Ignore in KMP Resources" / "Stop Ignoring in KMP Resources".
