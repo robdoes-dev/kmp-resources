@@ -32,7 +32,7 @@ all `Res.string.*` references.
 ```kotlin
 // settings.gradle.kts
 plugins {
-    id("dev.rob-does.kmp-resources") version "2.1.0-rc.2"
+    id("dev.rob-does.kmp-resources") version "2.1.0-rc.3"
 }
 ```
 
