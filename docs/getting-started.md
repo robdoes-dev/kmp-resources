@@ -47,7 +47,7 @@ KMP Resources is a **settings plugin**: you apply it once in `settings.gradle.kt
 
 ```kotlin title="settings.gradle.kts"
 plugins {
-    id("dev.rob-does.kmp-resources") version "2.1.0-rc.5"
+    id("dev.rob-does.kmp-resources") version "2.1.0"
 }
 ```
 
