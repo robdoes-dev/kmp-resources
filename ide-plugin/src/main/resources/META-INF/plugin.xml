@@ -69,6 +69,7 @@
                                    implementation="dev.robdoes.kmpresources.catalog.edit.CatalogRenameProcessor"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.CatalogFileNotificationProvider"/>
         <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.GeneratedXmlNotificationProvider"/>
+        <editorNotificationProvider implementation="dev.robdoes.kmpresources.catalog.ui.BuildOutputNotificationProvider"/>
         <intentionAction>
             <language>kotlin</language>
             <className>dev.robdoes.kmpresources.intentions.KmpCreateResourceIntention</className>

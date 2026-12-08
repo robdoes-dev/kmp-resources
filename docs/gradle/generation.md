@@ -113,6 +113,14 @@ settings:
   composeResourcesOutput: build   # default: source
 ```
 
+!!! warning "Experimental in 2.1"
+    The build directory mode works and is tested with real Compose builds, but it has known rough edges, listed in
+    [What changes when Compose reads the build directory](#what-changes-when-compose-reads-the-build-directory) and
+    [Limits](#limits): navigation opens the copy under `build/`, Hot Reload in *Auto* mode may miss a resource edit,
+    the IDE runs Gradle once for a module not yet built with the setting, and the check for your own
+    `customDirectory` relies on a Compose getter that is not public API. The setting name and its behaviour may still
+    change in a minor release; feedback decides when the label goes.
+
 Then, for every module that applies `org.jetbrains.compose`:
 
 - the string XML is written to `build/generated/kmpResources/<sourceSet>/composeResources/values*/`, never into
@@ -135,7 +143,7 @@ The Android Gradle Plugin could take generated resource directories as well
 (`variant.sources.res.addGeneratedSourceDirectory`); this option leaves it out, so Android builds stay exactly as
 they are.
 
-**What changes when Compose reads the build directory:**
+### What changes when Compose reads the build directory
 
 - **Runtime and `Res`:** the generated `Res` accessors and the resources runtime read the copy in
   `build/generated/kmpResources/<sourceSet>/composeResources`, strings and other files alike. `ComposeBuildOutputRealComposeTest`
@@ -148,6 +156,11 @@ they are.
   that start from a resource file, such as finding the `Res` usages of an image, recognise only the copy
   (intellij-community `idea/2026.3.1`, `ComposeResourcesProjectResolver.kt` and `ComposeResourcesItem.kt`; read from
   the source, not run in an IDE). Previews were not checked.
+- **Banner on the copies:** the KMP Resources IDE plugin shows a banner on every file in
+  `<build dir>/generated/kmpResources/<sourceSet>/composeResources`, in text and binary editors. A copy says that edits
+  are lost at the next build and offers *Open original*, which opens the file in `src/` (if it still exists). A
+  generated XML file says that it is generated from the catalog into the build directory and links to the catalog;
+  the *Apply edits to catalog* and *Discard edits* actions of generated files in `src/` are not offered there.
 - **Compose Hot Reload:** Hot Reload (checked in the v1.3.0 source) has no resource watcher of its own. It reloads
   what Compose's tasks put on the classpath, so an explicit reload runs the copy first and picks up an edited image.
   *Auto* mode is a Gradle continuous build. Gradle may not react to a change that only an untracked task reads
@@ -158,7 +171,7 @@ they are.
   everything once; later builds copy only changed files. Measured on an Apple M4 with 200 MB in 400 files: 0.4 s for
   the first copy, 9 ms for a build with no change or with one changed file.
 
-**Limits:**
+### Limits
 
 - Needs Compose Multiplatform **1.7.0** or newer (the first version with `customDirectory`); an older version stops
   the build with a message.

@@ -74,6 +74,6 @@ both files, where it used to say only that the folder would change.
 
 | | |
 |---|---|
-| Automated tests | 727 (core 346, Gradle plugin 140, IDE plugin 241) |
-| Mutation score | core 87.5 %, minimum 85 %; Gradle plugin test strength 65 %, minimum 55 %; IDE plugin (logic classes) 59 %, minimum 55 % |
-| Load test, 300 modules and 5,000 entries | cold `kmpResourcesSync` 2.2 s, `kmpResourcesCheck` 0.5 s (measured locally; CI allows up to 80 s) |
+| Automated tests | 737 (core 353, Gradle plugin 133, IDE plugin 251) |
+| Mutation score | core 87.4 %, minimum 85 %; Gradle plugin test strength 65 %, minimum 55 %; IDE plugin (logic classes) 59 %, minimum 55 % |
+| Load test, 300 modules and 5,000 entries | cold `kmpResourcesSync` 2.2 s, `kmpResourcesCheck` 0.6 s (measured locally; CI allows up to 80 s) |

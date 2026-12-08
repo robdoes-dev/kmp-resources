@@ -2,6 +2,31 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc.5]
+
+Fifth release candidate for 2.1.0: the findings of a review of rc.4, all around `composeResourcesOutput: build`.
+
+### Changed
+
+- **`composeResourcesOutput: build` is marked experimental in 2.1.** It works and is tested with real Compose
+  builds, but navigation opens the copy under `build/`, Hot Reload in *Auto* mode may miss a resource edit, the IDE
+  runs Gradle once for a module not yet built with the setting, and the check for an own `customDirectory` relies
+  on a Compose getter that is not public API. The setting and its behaviour may still change in a minor release. See
+  [Generating into the build directory](docs/gradle/generation.md#generating-into-the-build-directory).
+- **Files in the build directory output get a banner** (`composeResourcesOutput: build`). Compose navigation opens
+  the copies under `build/`; a copied image, font or hand-written XML now says that edits there are lost at the next
+  build and offers *Open original*, which opens the file in `src/`. Generated XML there links to the catalog. Text and
+  binary editors alike.
+- **A test pins the IntelliJ 2026.3 internals that synchronous saving relies on**, and `CONTRIBUTING.md` has a
+  checklist for supporting a new IDE version: run the IDE tests, including `SynchronousDocumentSaveTest`, against
+  exactly that version.
+
+### Fixed
+
+- **With `composeResourcesOutput: build`, an IDE edit no longer gets skipped when Windows briefly locks a file in the
+  build directory** (a Gradle daemon, a virus scanner). The IDE now retries the replacing rename like the Gradle
+  plugin (up to 4 attempts, at most 0.3 s); both use the same code in `core`.
+
 ## [2.1.0-rc.4]
 
 Fourth release candidate for 2.1.0: the findings of a review of rc.3. With `composeResourcesOutput: build` the IDE
@@ -424,7 +449,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.4...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.5...HEAD
+[2.1.0-rc.5]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.4...2.1.0-rc.5
 [2.1.0-rc.4]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.3...2.1.0-rc.4
 [2.1.0-rc.3]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.2...2.1.0-rc.3
 [2.1.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.1...2.1.0-rc.2

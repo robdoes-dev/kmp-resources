@@ -282,7 +282,7 @@ settings:
 | `splitThreshold.maxEntries` | `500` | A catalog with more entries than this exceeds the threshold. With `auto`, a new catalog then starts with one file per locale; an existing catalog keeps its layout and gets a `split-recommended` warning. |
 | `splitThreshold.maxLocales` | `4` | The same for the number of locales, the default locale included. |
 | `defaultFileName` | `strings.xml` | File name for **newly created** resource files. Existing files keep their name (`string.xml`, `texts.xml`, …). Must end in `.xml`. |
-| `composeResourcesOutput` | `source` | Where the XML of Compose Multiplatform modules is generated: `source` into `src/<sourceSet>/composeResources` (committed), `build` into the build directory (not committed; needs Compose Multiplatform 1.7.0+). Android `res/` is always generated into `src/`. See [Generating into the build directory](../gradle/generation.md#generating-into-the-build-directory). Written only when it is `build`, so catalogs that keep the default stay readable by older plugin versions. Other values are errors. |
+| `composeResourcesOutput` | `source` | Where the XML of Compose Multiplatform modules is generated: `source` into `src/<sourceSet>/composeResources` (committed), `build` into the build directory (not committed; needs Compose Multiplatform 1.7.0+). Android `res/` is always generated into `src/`. `build` is **experimental** in 2.1. See [Generating into the build directory](../gradle/generation.md#generating-into-the-build-directory). Written only when it is `build`, so catalogs that keep the default stay readable by older plugin versions. Other values are errors. |
 
 Build options such as the catalog location are configured in Gradle, see [Tasks and options](../gradle/tasks.md#configuration).
 

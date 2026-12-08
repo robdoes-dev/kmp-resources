@@ -6,6 +6,8 @@ date – follow the [issues](https://github.com/robdoes-dev/kmp-resources/issues
 ## Next
 
 - Feedback from the first real-world projects decides the next steps.
+- Take [`composeResourcesOutput: build`](gradle/generation.md#generating-into-the-build-directory) out of
+  experimental, once projects using it have reported back.
 
 ## Later
 

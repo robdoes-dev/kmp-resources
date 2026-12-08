@@ -4,12 +4,11 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import dev.robdoes.kmpresources.core.generate.ModuleXmlFile
+import dev.robdoes.kmpresources.core.generate.ReplacingMove
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
@@ -95,6 +94,14 @@ internal class ComposeBuildOutputFiles(val root: Path) {
 
         private val LOG = logger<ComposeBuildOutputFiles>()
 
+        /**
+         * Replaces a file through its temporary sibling and retries while another program (a Gradle daemon reading
+         * the directory, a virus scanner) briefly holds it open on Windows, like the Gradle plugin. Fewer and shorter
+         * pauses than Gradle's default (50 + 100 + 150 ms at most), because the write runs inside the edit's write
+         * action; a lock that stays fails the write with [ReplacingMove.TargetLockedException], an [IOException].
+         */
+        private val MOVE = ReplacingMove(attempts = 4, backoffMillis = 50)
+
         /** The directory children of [dir], sorted by name; empty if [dir] does not exist. */
         private fun children(dir: Path): List<Path> =
             if (!dir.isDirectory()) emptyList() else Files.list(dir).use { s -> s.filter { it.isDirectory() }.toList() }.sortedBy { it.name }
@@ -107,11 +114,7 @@ internal class ComposeBuildOutputFiles(val root: Path) {
             val tmp = file.resolveSibling(".${file.name}.kmpres.tmp")
             try {
                 Files.write(tmp, bytes)
-                try {
-                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                } catch (_: AtomicMoveNotSupportedException) {
-                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING)
-                }
+                MOVE.replace(tmp, file)
             } finally {
                 Files.deleteIfExists(tmp)
             }

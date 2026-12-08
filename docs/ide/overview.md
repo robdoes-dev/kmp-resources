@@ -70,6 +70,9 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
   by the next Gradle run. As in Gradle, generated files in the build directory are overwritten even if edited by hand.
   `build/` is excluded from the project, so the IDE does not write these files through editor documents. Undo and redo
   restore them from a copy taken during the edit instead. Android modules are written into `src/` as before.
+  Every file in that directory gets a banner: copies of `src/` files (images, fonts, hand-written XML) warn that edits
+  are lost at the next build and offer *Open original*; generated XML links to the catalog. *Go to declaration* on
+  `Res.drawable.x` or `Res.font.x` still opens the copy, because Compose's own navigation uses the registered directory.
 - The first edit in a new module – one without generated accessors yet, or one the IDE cannot generate – therefore
   goes through a Gradle project sync or `kmpResourcesSync` and is noticeably slower than later edits in that module.
 - **Sync KMP Resources** in the toolbar regenerates all modules (`kmpResourcesSync`).
