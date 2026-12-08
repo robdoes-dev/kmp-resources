@@ -32,6 +32,20 @@ Scopes: `core`, `gradle`, `ide`, `ci`, `docs`, `deps`. The PR title is checked a
 - Prefer indexes and `CachedValue`s with narrow modification trackers over project-wide PSI scans.
 - Services get their `CoroutineScope` injected via the constructor.
 
+## Supporting a new IDE version
+
+When a new IntelliJ IDEA release (or a bug-fix update of the newest one) comes out:
+
+1. Add it to `pluginVerifierIdes` in `gradle.properties` and, if it is the newest, put it into the CI job
+   *IDE tests (IntelliJ 2026.3)* (`.github/workflows/ci.yml`, `-PplatformVersion=…`); update `docs/compatibility.md`.
+2. Run the IDE plugin tests against exactly that version:
+   `./gradlew :ide-plugin:test -PplatformVersion=<version>`. `SynchronousDocumentSaveTest` must pass there: saving
+   relies on internals of the asynchronous document saving since 2026.3 (the 1,000,000-character compare limit of
+   `FileDocumentManagerImpl.isSaveNeeded`, `fsync(VirtualFile)` of the file system, the `AsyncFileContentWriteRequestor`
+   interface), which can change in any update. Its test `testTheInternalsOfAsynchronousSavingAreStillThere` fails
+   when the interface or `fsync` is gone; then adapt `SynchronousDocumentSave` before releasing.
+3. `./gradlew verifyPlugin`.
+
 ## Reporting issues
 
 Use the issue forms. Crash reports created from the IDE's error dialog are labelled automatically.

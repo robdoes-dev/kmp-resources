@@ -1,6 +1,5 @@
-package dev.robdoes.kmpresources.gradle.internal
+package dev.robdoes.kmpresources.core.generate
 
-import org.gradle.api.GradleException
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledOnOs
 import org.junit.jupiter.api.condition.OS
@@ -24,7 +23,7 @@ import kotlin.test.assertSame
 
 /**
  * Pins [ReplacingMove]: a target that another program briefly holds open (Windows: IDE indexer, virus scanner) does
- * not fail the build; a lock that stays fails with a message naming the file; other errors are not retried.
+ * not fail the write; a lock that stays fails with a message naming the file; other errors are not retried.
  */
 class ReplacingMoveTest {
 
@@ -61,11 +60,11 @@ class ReplacingMoveTest {
     }
 
     @Test
-    fun `a lock that stays fails the build with a message naming the file`() {
+    fun `a lock that stays fails with a message naming the file`() {
         val last = AccessDeniedException(target.toString())
         val script = ScriptedMove(AccessDeniedException("1"), AccessDeniedException("2"), AccessDeniedException("3"), last)
 
-        val error = assertFailsWith<GradleException> { mover(script, attempts = 4).replace(source, target) }
+        val error = assertFailsWith<ReplacingMove.TargetLockedException> { mover(script, attempts = 4).replace(source, target) }
 
         assertEquals(4, script.calls.size)
         assertContains(error.message!!, target.toString())
@@ -142,7 +141,7 @@ class ReplacingMoveTest {
         Files.writeString(source, "new")
 
         FileInputStream(target.toFile()).use {
-            val error = assertFailsWith<GradleException> { ReplacingMove(attempts = 2, backoffMillis = 10).replace(source, target) }
+            val error = assertFailsWith<ReplacingMove.TargetLockedException> { ReplacingMove(attempts = 2, backoffMillis = 10).replace(source, target) }
             assertContains(error.message!!, target.toString())
         }
         assertEquals("old", Files.readString(target))

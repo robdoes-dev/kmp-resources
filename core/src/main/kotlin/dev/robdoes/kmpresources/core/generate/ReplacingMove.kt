@@ -1,6 +1,6 @@
-package dev.robdoes.kmpresources.gradle.internal
+package dev.robdoes.kmpresources.core.generate
 
-import org.gradle.api.GradleException
+import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.CopyOption
@@ -16,14 +16,18 @@ import java.nio.file.StandardCopyOption
  * a file watcher) makes the replacing rename fail. The JDK reports `ERROR_ACCESS_DENIED` as [AccessDeniedException]
  * and other errors such as `ERROR_SHARING_VIOLATION` as a plain [FileSystemException] (OpenJDK
  * `sun/nio/fs/WindowsException.java`, `translateToIOException`). Such locks usually go away within milliseconds, so
- * the move is retried [attempts] times with a growing pause before the build fails with a message naming the file.
+ * the move is retried [attempts] times with a growing pause before it fails with a [TargetLockedException] naming the
+ * file.
+ *
+ * Shared by the Gradle plugin (`ModuleWriter`, turns the exception into a failed build) and the IDE plugin (writes into
+ * a module's build-directory output with `composeResourcesOutput: build`), so both survive the same locks.
  *
  * @property attempts how many times the move is tried in total.
  * @property backoffMillis pause before the second attempt; each further pause is this times the attempt number.
  * @property move the move operation (replaceable in tests).
  * @property sleep the pause operation (replaceable in tests).
  */
-internal class ReplacingMove(
+public class ReplacingMove(
     private val attempts: Int = DEFAULT_ATTEMPTS,
     private val backoffMillis: Long = DEFAULT_BACKOFF_MILLIS,
     private val move: (Path, Path, Array<CopyOption>) -> Unit = { source, target, options -> Files.move(source, target, *options) },
@@ -33,9 +37,10 @@ internal class ReplacingMove(
     /**
      * Moves [source] to [target], replacing it atomically where the file system supports it.
      *
-     * @throws GradleException if the target stays locked through all [attempts]; the cause is the last error.
+     * @throws TargetLockedException if the target stays locked through all [attempts]; the cause is the last error.
+     * @throws java.nio.file.FileSystemException without retry for errors with a fixed meaning (no such file, …).
      */
-    fun replace(source: Path, target: Path) {
+    public fun replace(source: Path, target: Path) {
         var attempt = 1
         while (true) {
             try {
@@ -44,10 +49,9 @@ internal class ReplacingMove(
             } catch (e: FileSystemException) {
                 if (!isLock(e)) throw e
                 if (attempt >= attempts) {
-                    throw GradleException(
+                    throw TargetLockedException(
                         "KMP Resources could not replace $target after $attempts attempts: ${e.reason ?: e.javaClass.simpleName}. " +
-                            "Another program probably holds the file open (IDE indexer, virus scanner, file watcher). " +
-                            "Close it or wait a moment, then rerun the task.",
+                            "Another program probably holds the file open (IDE indexer, virus scanner, file watcher).",
                         e,
                     )
                 }
@@ -73,11 +77,19 @@ internal class ReplacingMove(
      */
     private fun isLock(e: FileSystemException): Boolean = e is AccessDeniedException || e.javaClass == FileSystemException::class.java
 
-    internal companion object {
+    /**
+     * The target stayed locked through all attempts.
+     *
+     * @param message names the target and the last error.
+     * @param cause the error of the last attempt.
+     */
+    public class TargetLockedException(message: String, cause: FileSystemException) : IOException(message, cause)
+
+    public companion object {
         /** Default number of attempts: with [DEFAULT_BACKOFF_MILLIS] the pauses add up to about 1.5 seconds. */
-        const val DEFAULT_ATTEMPTS: Int = 6
+        public const val DEFAULT_ATTEMPTS: Int = 6
 
         /** Default pause before the second attempt, in milliseconds. */
-        const val DEFAULT_BACKOFF_MILLIS: Long = 100
+        public const val DEFAULT_BACKOFF_MILLIS: Long = 100
     }
 }

@@ -3,11 +3,13 @@ package dev.robdoes.kmpresources.gradle.internal
 import dev.robdoes.kmpresources.core.generate.ModuleGenerationPlan
 import dev.robdoes.kmpresources.core.generate.ModuleSync
 import dev.robdoes.kmpresources.core.generate.ModuleXmlFile
+import dev.robdoes.kmpresources.core.generate.ReplacingMove
 import dev.robdoes.kmpresources.core.generate.SyncAction
 import dev.robdoes.kmpresources.core.generate.SyncOptions
 import dev.robdoes.kmpresources.core.ignore.IgnoreRules
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
+import org.gradle.api.GradleException
 import java.io.File
 
 /**
@@ -157,7 +159,11 @@ internal class ModuleWriter(
         try {
             tmp.writeText(content)
             // Retries while another program (IDE indexer, virus scanner) briefly holds the target open on Windows.
-            ReplacingMove().replace(tmp.toPath(), file.toPath())
+            try {
+                ReplacingMove().replace(tmp.toPath(), file.toPath())
+            } catch (e: ReplacingMove.TargetLockedException) {
+                throw GradleException("${e.message} Close it or wait a moment, then rerun the task.", e)
+            }
         } finally {
             tmp.delete()
         }
