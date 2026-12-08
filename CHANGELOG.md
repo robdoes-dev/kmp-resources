@@ -2,6 +2,52 @@
 
 ## [Unreleased]
 
+## [2.1.0]
+
+KMP Resources 2.1 connects the catalog to translation platforms through XLIFF 1.2, supports IntelliJ IDEA 2026.3 and
+Compose Multiplatform script and numeric region locales, and can generate the XML of Compose Multiplatform modules
+into the build directory (experimental). This release contains everything from
+[2.1.0-rc.1](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.1.0-rc.1) to
+[2.1.0-rc.5](https://github.com/robdoes-dev/kmp-resources/releases/tag/2.1.0-rc.5); the sections below list every
+change in detail.
+
+### Added
+
+- **XLIFF 1.2 export and import** (`kmpResourcesExport`, `kmpResourcesTranslationImport`) for
+  translation platforms and agencies. The import follows the XLIFF `state` of each target, never takes source text
+  as a translation, and accepts translations that equal the source only when asked (`--accept-identical`, or
+  `--accept-identical-ids=…` for single entries). Recipes for Crowdin and others in
+  [Translation](docs/translation.md).
+- **Experimental: `composeResourcesOutput: build`** generates the XML of Compose Multiplatform modules into the build
+  directory instead of `src/`, so it is not committed. The IDE writes it there itself, and files in that directory
+  get a banner that leads back to `src/`. See
+  [Generating into the build directory](docs/gradle/generation.md#generating-into-the-build-directory) for what
+  changes and its limits.
+- **New warnings** `compose-unsupported-placeholder` and `region-without-base-language`, and the catalog fields
+  `formatted`, `xmlAttributes` and `xmlNamespaces`, so the import keeps more of existing `strings.xml` files.
+- **[Quality and testing](docs/quality.md):** what is tested and how, with numbers: 737 automated tests, mutation
+  tests for all three modules, a load test with 300 modules, real Compose builds and Windows in CI.
+
+### Changed
+
+- **IntelliJ IDEA 2026.3 is supported**, including its asynchronous document saving: the catalog and the generated
+  XML are on disk when an edit returns.
+- **Compose modules get script and numeric region locales** (for example `sr-Latn`, `zh-Hant-TW`, `es-419`) with
+  Compose 1.12 and newer.
+- **`layout: auto` no longer switches an existing catalog** between one file and one file per locale.
+- **The IDE writes the generated XML itself** after an edit, in the same undoable step, instead of starting Gradle,
+  and refreshes the Compose `Res` accessors with only the module's accessor tasks instead of a full project sync.
+- **An unreadable catalog fails the build**, and the catalog is parsed once per build.
+- **The Gradle plugin bundles snakeyaml-engine under its own package**, so it no longer puts it on the settings
+  classpath.
+
+### Fixed
+
+- Generated files are written atomically and survive short Windows file locks (IDE indexer, virus scanner).
+- The `strings.xml` import keeps all parts of `<plurals>` and `<string-array>`, element attributes, and
+  non-breaking spaces at the edges of Android strings.
+- About twenty further fixes from the reviews of the release candidates; see the sections below.
+
 ## [2.1.0-rc.5]
 
 Fifth release candidate for 2.1.0: the findings of a review of rc.4, all around `composeResourcesOutput: build`.
@@ -449,7 +495,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.5...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0...HEAD
+[2.1.0]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1...2.1.0
 [2.1.0-rc.5]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.4...2.1.0-rc.5
 [2.1.0-rc.4]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.3...2.1.0-rc.4
 [2.1.0-rc.3]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.2...2.1.0-rc.3
