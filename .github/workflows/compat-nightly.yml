@@ -33,7 +33,7 @@ jobs:
           # Newest Gradle release, resolved at run time from services.gradle.org, with the newest AGP 9.
           - { gradle: 'latest', agp: '9.5.3', kotlin: '2.4.21', cmp: '1.13.0', sdk: '37' }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       # Default cache mode: written on the default branch (where scheduled runs happen), read elsewhere.

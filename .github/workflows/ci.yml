@@ -18,7 +18,7 @@ jobs:
     name: Build & test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
@@ -74,7 +74,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
@@ -94,7 +94,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
@@ -115,7 +115,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
@@ -140,7 +140,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
@@ -166,7 +166,7 @@ jobs:
         # (actions/checkout#135). Set it explicitly so the job does not depend on the runner image; checkout uses the
         # git CLI and reads the global config.
         run: git config --global core.autocrlf true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Require CRLF checkout
         # Fail instead of testing LF files silently if the setting above stops working.
         shell: bash
@@ -190,7 +190,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
         with: { distribution: zulu, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6
