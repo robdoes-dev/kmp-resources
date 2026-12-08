@@ -18,8 +18,12 @@ import kotlin.test.assertTrue
  * - Import: "`--file=<path>` | **Required.** ... Relative paths start at the root project."; "Without it [--apply],
  *   only the report is printed and written to `build/kmpResources/translation-import-report.md`."; "`--locale=<tag>` |
  *   Use this locale instead of the file's `target-language`"; "The catalog files are backed up to
- *   `build/kmpResources/backup/translation-import-<timestamp>/` first."; "`--accept-identical` | Also apply targets that
- *   equal their source text without a confirming state"; the report lists them under "target equals source".
+ *   `build/kmpResources/backup/translation-import-<timestamp>/` first."; "`--accept-identical-ids=<id>,<id>` | Also apply
+ *   the targets of these ids when they equal their source text without a confirming state [...] Separate ids with commas
+ *   or repeat the option."; "`--accept-identical` | Apply *every* target that equals its source text without a
+ *   confirming state. Prints a warning, and the report says that all identical targets were accepted. Cannot be
+ *   combined with `--accept-identical-ids`."; the report lists held-back units under "target equals source" and
+ *   listed ids without a unit under "unknown ids in `--accept-identical-ids`".
  *
  * Gradle is also started from the sub directory `app/` to show that relative paths start at the root project, not at
  * the working directory.
@@ -180,10 +184,22 @@ class XliffOptionsPromisesTest {
         assertEquals(before, File(backups.single(), "kmp-resources.yml").readText())
     }
 
+    private fun identicalUnits() = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+          <file original="kmp-resources.yml" datatype="plaintext" source-language="en" target-language="de">
+            <body>
+              <trans-unit id="greeting"><source>Hello</source><target>Hello</target></trans-unit>
+              <trans-unit id="save"><source>Save</source><target>Save</target></trans-unit>
+            </body>
+          </file>
+        </xliff>
+    """
+
     @Test
-    fun `accept-identical applies a target equal to its source that the import otherwise holds back`() {
+    fun `accept-identical-ids applies only the listed identical targets and reports unknown ids`() {
         setUp()
-        project.write("de.xlf", xliff("de", "Hello", unitId = "greeting", source = "Hello"))
+        project.write("de.xlf", identicalUnits())
         val before = catalogFile.readText()
 
         val held = project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--apply")
@@ -192,8 +208,50 @@ class XliffOptionsPromisesTest {
         assertContains(held.output, "nothing to apply")
         assertEquals(before, catalogFile.readText(), "control: without the option the source text is not imported")
 
-        project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--accept-identical", "--apply")
+        val result = project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--accept-identical-ids=greeting,greting", "--apply")
+
+        assertContains(result.output, "## Target equals source, accepted by --accept-identical-ids (1)\n- greeting")
+        assertContains(result.output, "## Target equals source (probably filled by the tool) – not applied; rerun with --accept-identical-ids=<id>,… if the text really is the same (1)\n- save")
+        assertContains(result.output, "## Unknown ids in --accept-identical-ids – no unit in the file has them, ignored (1)\n- greting")
+        assertFalse(result.output.contains("ALL identical targets"), result.output)
+        val catalog = catalogFile.readText()
+        assertContains(catalog, "de: \"Hello\"")
+        assertContains(catalog, "de: \"Speichern\"", message = "save is not listed, so its identical target is held back")
+    }
+
+    @Test
+    fun `accept-identical-ids can be repeated`() {
+        setUp()
+        project.write("de.xlf", identicalUnits())
+
+        project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--accept-identical-ids=greeting", "--accept-identical-ids=save", "--apply")
 
         assertContains(catalogFile.readText(), "de: \"Hello\"")
+        assertContains(catalogFile.readText(), "de: \"Save\"")
+    }
+
+    @Test
+    fun `accept-identical applies every identical target with a warning and the report says so`() {
+        setUp()
+        project.write("de.xlf", identicalUnits())
+
+        val result = project.build("kmpResourcesTranslationImport", "--file=de.xlf", "--accept-identical", "--apply")
+
+        assertContains(result.output, "--accept-identical applies every target that equals its source text")
+        assertContains(result.output, "## Target equals source, accepted by --accept-identical – ALL identical targets were accepted, check them (2)")
+        assertContains(catalogFile.readText(), "de: \"Hello\"")
+        assertContains(catalogFile.readText(), "de: \"Save\"")
+    }
+
+    @Test
+    fun `accept-identical and accept-identical-ids cannot be combined`() {
+        setUp()
+        project.write("de.xlf", identicalUnits())
+        val before = catalogFile.readText()
+
+        val result = project.buildAndFail("kmpResourcesTranslationImport", "--file=de.xlf", "--accept-identical", "--accept-identical-ids=greeting", "--apply")
+
+        assertContains(result.output, "use either it or --accept-identical-ids, not both")
+        assertEquals(before, catalogFile.readText())
     }
 }

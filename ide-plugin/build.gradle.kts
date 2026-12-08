@@ -7,6 +7,7 @@ plugins {
     alias(libs.plugins.intelliJPlatform)
     alias(libs.plugins.changelog)
     alias(libs.plugins.qodana)
+    alias(libs.plugins.pitest)
 }
 
 base.archivesName = "kmp-resources"
@@ -167,4 +168,49 @@ tasks.processResources {
     val pluginVersion = providers.gradleProperty("pluginVersion")
     inputs.property("pluginVersion", pluginVersion)
     filesMatching("kmp-resources-version.properties") { expand("version" to pluginVersion.get()) }
+}
+
+/*
+ * Mutation testing with PIT (`./gradlew :ide-plugin:pitest`, report in build/reports/pitest/), limited to the classes
+ * with plain JUnit tests that do not start the IntelliJ platform. A full run over the platform tests is not reliable:
+ * PIT starts a new test JVM (minion) after every timed-out mutant, each new JVM initialises the IntelliJ test
+ * application again, which takes longer than PIT's per-mutant timeout, so the timeouts cascade (809 of them in 20
+ * minutes against 2025.3.4, without finishing). KmpCatalogServiceTest also fails without any mutation under PIT's test
+ * order. The excluded classes (editor, dialogs, indexes, inspections, the catalog service) stay covered by the regular
+ * platform tests. The thresholds are the reached scores rounded down to the next 5; CI fails when a change lowers them.
+ */
+pitest {
+    pitestVersion.set(libs.versions.pitest.get())
+    targetClasses.set(
+        listOf(
+            "dev.robdoes.kmpresources.catalog.ExternalCatalogChanges*",
+            "dev.robdoes.kmpresources.catalog.edit.AccessorUpdateQueue*",
+            "dev.robdoes.kmpresources.catalog.edit.ManualEdits*",
+            "dev.robdoes.kmpresources.catalog.importer.ImportLocales*",
+            "dev.robdoes.kmpresources.catalog.importer.ImportReportSummary*",
+            "dev.robdoes.kmpresources.catalog.importer.SettingsPluginScript*",
+            "dev.robdoes.kmpresources.index.ResourceKeyNormalizer*",
+        ),
+    )
+    targetTests.set(
+        listOf(
+            "dev.robdoes.kmpresources.catalog.ExternalCatalogChangesTest",
+            "dev.robdoes.kmpresources.catalog.edit.AccessorUpdateQueueTest",
+            "dev.robdoes.kmpresources.catalog.edit.ManualEditsTest",
+            "dev.robdoes.kmpresources.catalog.importer.ImportLocalesTest",
+            "dev.robdoes.kmpresources.catalog.importer.ImportReportSummaryTest",
+            "dev.robdoes.kmpresources.catalog.importer.SettingsPluginScriptTest",
+            "dev.robdoes.kmpresources.index.ResourceKeyNormalizerTest",
+        ),
+    )
+    mutators.set(listOf("STRONGER"))
+    // Kotlin's generated null checks (kotlin.jvm.internal.Intrinsics) are not behaviour of this code.
+    avoidCallsTo.set(listOf("kotlin.jvm.internal"))
+    threads.set(Runtime.getRuntime().availableProcessors())
+    outputFormats.set(listOf("HTML", "XML"))
+    timestampedReports.set(false)
+    exportLineCoverage.set(true)
+    // Reached: mutation score 59 %, line coverage 91 %.
+    mutationThreshold.set(55)
+    coverageThreshold.set(90)
 }

@@ -310,6 +310,37 @@ class Aapt2CompatibilityTest {
         assertTrue("invalid unicode escape sequence" in result.output, result.output)
     }
 
+    /**
+     * docs/gradle/import.md "Attributes that differ per locale": tools:* attributes that differ per locale do not block
+     * because the build tools drop them (https://developer.android.com/studio/write/tool-attributes: "When you build
+     * your app, the build tools remove these attributes so that there is no effect on your APK size or runtime
+     * behavior."). Checked here with the real aapt2: the linked resource table is the same with and without them.
+     */
+    @Test
+    fun `tools attributes on a string do not change the linked resource table`() {
+        fun resDir(name: String, attributes: String): File {
+            val dir = File(tempDir, "$name/res")
+            File(dir, "values-de").mkdirs()
+            File(dir, "values").mkdirs()
+            File(dir, "values/strings.xml").writeText("""<resources><string name="colour">Colour</string></resources>""")
+            File(dir, "values-de/strings.xml").writeText(
+                """<?xml version="1.0" encoding="utf-8"?>
+                |<resources xmlns:tools="http://schemas.android.com/tools">
+                |    <string name="colour"$attributes>Farbe</string>
+                |</resources>
+                |
+                """.trimMargin(),
+            )
+            return dir
+        }
+
+        val (withTools, withToolsDump) = linkAndDump(resDir("with-tools", """ tools:ignore="Typos" tools:targetApi="34""""))
+        val (plain, plainDump) = linkAndDump(resDir("plain", ""))
+
+        assertEquals("\"Farbe\"", plain["string/colour" to "de"], plainDump)
+        assertEquals(plain, withTools, "$plainDump\n---\n$withToolsDump")
+    }
+
     private fun writeValues(name: String, element: String): File {
         val resDir = File(tempDir, "$name/res")
         File(resDir, "values").mkdirs()

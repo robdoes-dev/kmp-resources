@@ -32,11 +32,11 @@ all `Res.string.*` references.
 ```kotlin
 // settings.gradle.kts
 plugins {
-    id("dev.rob-does.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "2.1.0-rc.2"
 }
 ```
 
-Replace `<version>` with the [latest version](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
+The snippet uses the version this README belongs to; newer versions are listed on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
 
 ```bash
 ./gradlew kmpResourcesImport --default-locale=en-US          # dry run: report only

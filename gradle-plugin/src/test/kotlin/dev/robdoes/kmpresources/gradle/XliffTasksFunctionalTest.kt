@@ -155,6 +155,39 @@ class XliffTasksFunctionalTest {
         assertFalse(file("kmp-resources.yml").readText().contains("Enregistrer"))
     }
 
+    /**
+     * A Windows checkout with `core.autocrlf=true` has CRLF catalog files. An import must only rewrite the files whose
+     * content changes; an unchanged locale file keeps its bytes and is not reported as written.
+     */
+    @Test
+    fun `an import leaves unchanged CRLF catalog files untouched`() {
+        setUp()
+        build("kmpResourcesSplit")
+        val german = file("kmp-resources.de.yml")
+        listOf(file("kmp-resources.yml"), german).forEach { it.writeText(it.readText().replace("\n", "\r\n")) }
+        val germanBytes = german.readBytes().toList()
+        write(
+            "fr.xlf",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+              <file original="kmp-resources.yml" datatype="plaintext" source-language="en" target-language="fr">
+                <body>
+                  <trans-unit id="save"><source>Save</source><target>Enregistrer</target></trans-unit>
+                </body>
+              </file>
+            </xliff>
+            """,
+        )
+
+        val result = build("kmpResourcesTranslationImport", "--file=fr.xlf", "--apply", "--add-locale")
+
+        assertContains(file("kmp-resources.fr.yml").readText(), "save: \"Enregistrer\"")
+        val written = result.output.lines().filter { it.startsWith("KMP Resources: wrote ") }.map { File(it.substringAfter("wrote ")).name }
+        assertEquals(listOf("kmp-resources.yml", "kmp-resources.fr.yml"), written, "only changed files are written")
+        assertEquals(germanBytes, german.readBytes().toList(), "the unchanged German file keeps its CRLF bytes")
+    }
+
     @Test
     fun `a changed source text is flagged and not applied`() {
         setUp()

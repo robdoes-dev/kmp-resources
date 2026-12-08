@@ -10,17 +10,21 @@ package dev.robdoes.kmpresources.core.model
  *     maxEntries: 500
  *     maxLocales: 4
  *   defaultFileName: "strings.xml"
+ *   composeResourcesOutput: source   # source | build
  * ```
  *
  * @property layout how the catalog is distributed over files.
  * @property splitThreshold which layout fits the catalog's size: the initial layout of a new catalog with
  *   [LayoutMode.AUTO], and the threshold for the split / merge recommendation.
  * @property defaultFileName file name for newly created string resource files; existing files keep their name.
+ * @property composeResourcesOutput where the XML of Compose Multiplatform modules is generated: into the source tree
+ *   (committed) or into the build directory (not committed). Android `res/` files always go into the source tree.
  */
 public data class CatalogSettings(
     val layout: LayoutMode = LayoutMode.AUTO,
     val splitThreshold: SplitThreshold = SplitThreshold(),
     val defaultFileName: String = DEFAULT_FILE_NAME,
+    val composeResourcesOutput: ComposeResourcesOutput = ComposeResourcesOutput.SOURCE,
 ) {
     public companion object {
         /** Default for [defaultFileName]. */
@@ -51,6 +55,28 @@ public enum class LayoutMode(public val yamlName: String) {
     public companion object {
         /** Resolves a `layout:` value, or `null` if unknown. */
         public fun fromYamlName(name: String): LayoutMode? = entries.firstOrNull { it.yamlName == name }
+    }
+}
+
+/**
+ * Where the string resource XML of Compose Multiplatform modules is generated (`settings.composeResourcesOutput`).
+ *
+ * @property yamlName the value used for `composeResourcesOutput:`.
+ */
+public enum class ComposeResourcesOutput(public val yamlName: String) {
+    /** Into `src/<sourceSet>/composeResources/values*`, committed with the code (default). */
+    SOURCE("source"),
+
+    /**
+     * Into the module's build directory, registered with Compose Multiplatform as the source set's resource directory
+     * (`compose.resources.customDirectory`, Compose 1.7.0+); the generated XML is not committed.
+     */
+    BUILD("build"),
+    ;
+
+    public companion object {
+        /** Resolves a `composeResourcesOutput:` value, or `null` if unknown. */
+        public fun fromYamlName(name: String): ComposeResourcesOutput? = entries.firstOrNull { it.yamlName == name }
     }
 }
 

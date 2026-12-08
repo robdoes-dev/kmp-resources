@@ -180,6 +180,35 @@ class KmpResourcesImportPromisesTest {
         assertTrue(backedUp.any { it.name == "strings.xml" && it.readText() == source }, "source backed up: $backedUp")
     }
 
+    // import.md "Attributes that differ per locale": "tools:* attributes [...] that differ between values* folders do
+    // not block. [...] the report lists a warning per entry"; "After --apply, values-de/strings.xml is generated
+    // without tools:ignore="Typos""; "the dropped attribute is not reported as a hand edit later".
+    @Test
+    fun `tools attributes that differ per locale are applied with a warning and leave no hand edit behind`() {
+        settings(":app")
+        write("app/src/main/res/values/strings.xml", """<resources><string name="colour">Colour</string></resources>""")
+        write(
+            "app/src/main/res/values-de/strings.xml",
+            """<resources xmlns:tools="http://schemas.android.com/tools"><string name="colour" tools:ignore="Typos">Farbe</string></resources>""",
+        )
+
+        val dryRun = build("kmpResourcesImport", "--default-locale=en-US")
+        assertContains(dryRun.output, "## Warning – tools:* attributes differ per locale; the default locale's ones are kept and written into every values folder (1)")
+        assertContains(dryRun.output, ":app: 'colour' has different tools:* attributes per locale (values-de: tools:ignore=\"Typos\"; values: no attributes)")
+        assertContains(dryRun.output, "Safe to apply")
+
+        build("kmpResourcesImport", "--default-locale=en-US", "--apply")
+
+        val de = file("app/src/main/res/values-de/strings.xml").readText()
+        assertContains(de, "kmpres:hash=")
+        assertContains(de, """<string name="colour">Farbe</string>""")
+        assertFalse(de.contains("tools:ignore"), de)
+        build("kmpResourcesCheck")
+        val sync = build("kmpResourcesSync")
+        assertFalse(sync.output.contains("edited by hand"), sync.output)
+        assertEquals(de, file("app/src/main/res/values-de/strings.xml").readText())
+    }
+
     // import.md:12 "--default-locale is required"; tasks.md:49 "--default-locale=<tag> | Required. BCP 47 locale".
     @Test
     fun `import without default locale fails with a message`() {

@@ -83,7 +83,8 @@ that contains `<x/>`, `<bx/>` or `<ex/>` cannot be turned back into text; that e
 | `--apply` | Write the catalog. Without it, only the report is printed and written to `build/kmpResources/translation-import-report.md`. |
 | `--add-locale` | Add the file's locale to the catalog if it is not declared yet. Without it, an unknown locale stops the import. |
 | `--locale=<tag>` | Use this locale instead of the file's `target-language`, e.g. when the tool writes `de` and the catalog uses `de-DE`. |
-| `--accept-identical` | Also apply targets that equal their source text without a confirming state (see [Which targets are imported](#which-targets-are-imported)), for texts that really are the same in both languages, such as "OK" or a brand name. |
+| `--accept-identical-ids=<id>,<id>` | Also apply the targets of these ids when they equal their source text without a confirming state (see [Which targets are imported](#which-targets-are-imported)), for texts that really are the same in both languages, such as "OK" or a brand name. Separate ids with commas or repeat the option. |
+| `--accept-identical` | Apply *every* target that equals its source text without a confirming state. Prints a warning, and the report says that all identical targets were accepted. Cannot be combined with `--accept-identical-ids`. |
 
 Units are matched by `resname`, or by `id` if there is no `resname` (as Weblate does), so files that a tool rebuilt
 with its own ids still match. The report lists:
@@ -91,7 +92,10 @@ with its own ids still match. The report lists:
 - **new**, **changed** and **unchanged** translations;
 - **needs review** – units whose `state` says the text is translated but not reviewed; imported, check them;
 - **target equals source** – the target is the source text and no state confirms it, so the tool probably filled it
-  in; not applied unless `--accept-identical` is given;
+  in; not applied unless its id is listed in `--accept-identical-ids` or `--accept-identical` is given;
+- **target equals source, accepted** – the identical targets that `--accept-identical-ids` or `--accept-identical`
+  let through; they still pass every other check below;
+- **unknown ids in `--accept-identical-ids`** – listed ids that match no unit in the file; ignored;
 - **unknown ids** – units that match no entry; ignored;
 - **source text changed since the export** – the `<source>` differs from the current default-locale text. The
   translation was made for the old text, so it is *not* applied. Export again and let the translator check it;
@@ -133,8 +137,24 @@ that way: Crowdin, for example, "fills untranslated strings with source text to 
 the project is set to skip them ([Crowdin: Export](https://support.crowdin.com/project-settings/export/)). Such a
 target is listed under *target equals source* and not applied, so the source text never lands in the catalog as a
 translation and the entry keeps showing up as missing. If the texts really are the same (`OK`, a brand name), rerun
-with `--accept-identical`, or confirm the unit in the tool so it is exported as `translated`, `final` or with
-`approved="yes"`.
+with their ids, or confirm the unit in the tool so it is exported as `translated`, `final` or with `approved="yes"`:
+
+```bash
+./gradlew kmpResourcesTranslationImport --file=l10n/de.xlf --accept-identical-ids=ok_button,:feature:auth/brand_name --apply
+```
+
+An id in `--accept-identical-ids` is the unit key exactly as the file's `resname` (or `id`) carries it: `ok_button`
+for an entry of the root module, `:feature:auth/brand_name` for one of a feature module, `items[one]` for one plural
+form. The id of a plural or array entry (`items`) covers all of its forms or items. A bare name does not match a
+module-qualified id: `brand_name` does not accept `:feature:auth/brand_name`, because several modules can have a
+`brand_name`. Only listed units whose target equals the source are affected; all other identical targets stay under
+*target equals source*.
+
+`--accept-identical` without ids accepts every identical target, including the ones the tool filled in for strings
+nobody translated. Gradle cannot give one option an optional value: a boolean option takes no value and a string
+option requires one ([Gradle: Declaring command-line options](https://docs.gradle.org/current/userguide/custom_tasks.html#sec:declaring_task_option)),
+so the ids have their own option. A list option is passed as repeated declarations (`--accept-identical-ids=ok_button
+--accept-identical-ids=:feature:auth/brand_name`); KMP Resources also splits each value at commas.
 
 The rules apply to every unit on its own, so to every plural form and every array item. A plural form that is not
 imported keeps its existing translation; an array item that is not imported is taken from the existing translation,
@@ -163,6 +183,8 @@ preserve_hierarchy: true
 files:
   - source: /l10n/en.xlf
     translation: /l10n/%two_letters_code%.xlf
+    # Leave untranslated strings out of the downloaded files instead of filling them with the source text:
+    skip_untranslated_strings: true
     # Map Crowdin's language codes to the catalog's locales where they differ:
     languages_mapping:
       two_letters_code:
@@ -184,8 +206,11 @@ done
 
 In the Crowdin project settings, turn on **Skip untranslated strings** under *Export*. By default Crowdin "fills
 untranslated strings with source text to avoid exporting empty files"; with the option, untranslated strings are left
-out of exported XLIFF files ([Crowdin: Export](https://support.crowdin.com/project-settings/export/)). The import
-guards against the default anyway: a target that equals its source is only applied when its state confirms it (see
+out of exported XLIFF files ([Crowdin: Export](https://support.crowdin.com/project-settings/export/)).
+`skip_untranslated_strings: true` in `crowdin.yml` sets the same export option for this file group when the CLI
+downloads it, so the recipe does not depend on the project setting
+([Crowdin CLI: Configure export options for each file group](https://crowdin.github.io/crowdin-cli/advanced#configure-export-options-for-each-file-group)).
+The import guards against the default anyway: a target that equals its source is only applied when its state confirms it (see
 [Which targets are imported](#which-targets-are-imported)), and the report lists the others under *target equals
 source*.
 

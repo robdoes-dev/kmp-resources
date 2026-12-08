@@ -73,6 +73,7 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *Name clashes* | Same name, different texts in different modules; kept as separate entries. | no |
 | *Duplicate values* | Different names, same text; merge candidates. | no |
 | *Old escapes* | `\'` or `\"` in Compose files, which Compose shows literally. Imported unchanged; fix the text in the catalog. | no |
+| *Warning – tools:\* attributes differ per locale* | One line per entry whose `tools:*` attributes differ between `values*` folders; the default locale's ones are kept ([details](#attributes-that-differ-per-locale)). | no |
 | *Ignored via .kmpresourcesignore* | Files excluded by the ignore file. | no |
 | *Not imported* | Directories without locale qualifier, e.g. `values-night` (informational). Files that also contain non-string resources are listed here too, but they block `--apply` (see [Blocking findings](#blocking-findings)). | no |
 
@@ -84,7 +85,8 @@ The report is printed to the console and written to `build/kmpResources/import-r
 | *… mixes string resources with N other resource(s) (colors, dimens, …); move those into a separate file first* | Move colors, dimensions etc. into their own file in the same directory. |
 | *… is a string here but a plural elsewhere in :module* | Use one type per name within a module. |
 | *… is defined twice for 'de-DE' in :module with different values* (or *different attributes*, e.g. `product` variants) | Remove one of the definitions. |
-| *:module: '…' has different attributes per locale (values: formatted="false"; values-de: no attributes) …* | `formatted` and other attributes such as `tools:ignore` are kept once per entry ([XML attributes](../catalog/format.md#xml-attributes)); make them the same in every `values*` folder ([example](#attributes-that-differ-per-locale)). |
+| *… 'title' is defined twice for 'pt-BR' in :module (also in values-pt-rBR/plurals.xml); remove one of the definitions* | The same name with the same text in two files of one directory (or in one file twice). The catalog keeps one definition, so regenerating would drop the other. Remove one; Compose Multiplatform fails at runtime on such a string anyway ("has more than one file"). |
+| *:module: '…' has different attributes per locale (values: formatted="false"; values-de: no attributes) …* | `formatted` and other attributes such as `product` are kept once per entry ([XML attributes](../catalog/format.md#xml-attributes)); make them the same in every `values*` folder ([example](#attributes-that-differ-per-locale)). `tools:*` attributes do not block. |
 | *… 'tasks_left' has the attribute 'tools:ignore' on an &lt;item&gt;, which the catalog cannot represent yet* | Attributes on the `<item>` of a `<plurals>` or `<string-array>` are not kept, except `quantity` on plural items. Remove the attribute from the item; an attribute on the `<plurals>` or `<string-array>` element itself is kept. |
 | *… 'tasks_left' has an &lt;item&gt; with an invalid quantity ('ones'); use one of zero, one, two, few, many, other* (or *missing* for an item without `quantity`) | Write `quantity` as exactly one of these categories (lower case, no spaces) or remove the item. AAPT2 rejects a missing or unknown quantity, so on Android such a file did not build before the import either. |
 | *… 'tasks_left' has more than one &lt;item&gt; with the quantity 'one'; keep one* | Remove all but one item per quantity. AAPT2 rejects a duplicate quantity as well. |
@@ -98,8 +100,13 @@ The report is printed to the console and written to `build/kmpResources/import-r
 
 ### Attributes that differ per locale
 
-The catalog keeps `formatted` and the other attributes once per entry and writes them into every locale's file. A
-resource whose attributes differ between `values*` folders therefore blocks, also when only Lint reads the attribute:
+The catalog keeps `formatted` and the other attributes once per entry and writes them into every locale's file.
+
+**`tools:*` attributes** (namespace `http://schemas.android.com/tools`) that differ between `values*` folders do not
+block. The build tools remove them when they build the app, so they have "no effect on your APK size or runtime
+behavior"; `tools:ignore` is read by Lint only ([Android: Tools attributes
+reference](https://developer.android.com/studio/write/tool-attributes)). The catalog keeps the `tools:*` attributes of
+the default locale's `values/` folder, and the report lists a warning per entry:
 
 ```xml
 <!-- values/strings.xml -->
@@ -110,17 +117,33 @@ resource whose attributes differ between `values*` folders therefore blocks, als
 ```
 
 ```text
-:app: 'colour' has different attributes per locale (values-de: tools:ignore="Typos"; values: no attributes); the catalog keeps one set per entry, so regenerating would change some files. Make them the same in every values folder first
+## Warning – tools:* attributes differ per locale; the default locale's ones are kept and written into every values folder (1)
+- :app: 'colour' has different tools:* attributes per locale (values-de: tools:ignore="Typos"; values: no attributes); the catalog keeps those of values (no tools:* attributes), so regenerating writes them into every values folder
 ```
 
-Make the attributes the same in every `values*` folder before the import, either way works:
+After `--apply`, `values-de/strings.xml` is generated without `tools:ignore="Typos"`, so Lint may report the warning
+that the attribute suppressed. To keep it, add `tools:ignore="Typos"` to the `values/` definition before the import, or
+to the entry's `xmlAttributes` afterwards; every generated locale file then carries it. The verification that
+regenerating reproduces the original files leaves the `tools:*` attributes of these entries out and compares
+everything else; the generated files carry a marker hash of what was written, so the dropped attribute is not
+reported as a hand edit later.
 
-- add `tools:ignore="Typos"` to the `values/` definition too; after the import the entry has
-  `xmlAttributes: {"tools:ignore": "Typos"}` and every generated locale file carries the attribute;
-- or remove it from `values-de/`.
+**Every other attribute** that differs between `values*` folders blocks, for example `formatted`:
 
-The import does not tolerate a per-locale difference, not even for `tools:*` attributes: the verification compares
-every attribute, and a catalog with one set per entry cannot regenerate both variants.
+```xml
+<!-- values/strings.xml -->
+<string name="page_of" formatted="false">%s of %s</string>
+
+<!-- values-de/strings.xml -->
+<string name="page_of">%1$s von %2$s</string>
+```
+
+```text
+:app: 'page_of' has different attributes per locale (values-de: no attributes; values: formatted="false"); the catalog keeps one set per entry, so regenerating would change some files. Make them the same in every values folder first
+```
+
+Make the attributes the same in every `values*` folder before the import: add `formatted="false"` to `values-de/`,
+or remove it from `values/` and use positional arguments there too.
 
 ## Applying
 

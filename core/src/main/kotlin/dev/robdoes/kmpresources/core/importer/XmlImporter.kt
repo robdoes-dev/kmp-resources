@@ -66,6 +66,11 @@ public data class DuplicateValueGroup(val type: ResourceType, val defaultValue: 
  * @property legacyEscapes texts from Compose Multiplatform files that contain `\'` or `\"`. Compose shows the
  *   backslash in the UI, so these are almost always old escapes; they are imported unchanged and only reported.
  * @property blocking human-readable reasons why the import must not be applied as-is (data would be lost).
+ * @property toolsAttributeWarnings entries whose `tools:*` attributes (namespace [XmlNamespaces.TOOLS_URI]) differ
+ *   between `values*` folders while all other attributes agree. Not blocking: the catalog keeps the default locale's
+ *   `tools:*` attributes, so the other folders' files change on regeneration in these attributes only. The Android
+ *   build tools remove them when building the app (https://developer.android.com/studio/write/tool-attributes), so
+ *   the built app does not change; Lint may report what a dropped `tools:ignore` suppressed.
  */
 public data class ImportReport(
     val clashes: List<NameClash>,
@@ -73,6 +78,7 @@ public data class ImportReport(
     val skipped: List<String>,
     val blocking: List<String>,
     val legacyEscapes: List<String> = emptyList(),
+    val toolsAttributeWarnings: List<String> = emptyList(),
 ) {
     /** Whether the import can be applied without losing or changing any resource. */
     val isSafeToApply: Boolean get() = blocking.isEmpty()
@@ -195,26 +201,56 @@ public object XmlImporter {
                     blocking += "${source.displayPath}: '${element.name}' is defined twice for '$locale' in ${source.module} with different values"
                     continue
                 }
-                val attributes = ElementAttributes(element.formatted, element.attributes)
+                val (toolsAttributes, otherAttributes) = element.attributes.entries.partition { (name, _) ->
+                    XmlNamespaces.prefixOf(name)?.let { file.namespaces[it] } == XmlNamespaces.TOOLS_URI
+                }
+                val attributes = ElementAttributes(
+                    element.formatted,
+                    otherAttributes.associate { it.key to it.value },
+                    toolsAttributes.associate { it.key to it.value },
+                )
                 if (locale in definition.attributes && definition.attributes[locale] != attributes) {
                     blocking += "${source.displayPath}: '${element.name}' is defined twice for '$locale' in ${source.module} with different attributes " +
                         "(${definition.attributes.getValue(locale)} and $attributes)"
                     continue
                 }
+                if (locale in definition.values) {
+                    // Same value and attributes as before, so the checks above stay silent. The catalog keeps one
+                    // definition, so regenerating removes the other one and the directory would change. Compose
+                    // Multiplatform keeps both and fails when the string is loaded ("Resource with ID='…' has more
+                    // than one file", getResourceItemByEnvironment in components/resources/library/src/commonMain/kotlin/
+                    // org/jetbrains/compose/resources/ResourceEnvironment.kt, JetBrains/compose-multiplatform@v1.13.0).
+                    blocking += "${source.displayPath}: '${element.name}' is defined twice for '$locale' in ${source.module} " +
+                        "(also in ${definition.files.getValue(locale)}); remove one of the definitions"
+                    continue
+                }
                 definition.values[locale] = element.value
                 definition.attributes[locale] = attributes
                 definition.folders[locale] = source.folder
+                definition.files[locale] = "${source.folder}/${source.fileName}"
                 if (!element.translatable) definition.translatable = false
             }
         }
 
         // The catalog keeps formatted and xmlAttributes once per entry, so they must be the same in every locale.
+        // tools:* attributes are the exception: the Android build tools remove them (see ImportReport.toolsAttributeWarnings),
+        // so a difference is reported and the default locale's set wins.
+        val toolsAttributeWarnings = mutableListOf<String>()
+        // module -> names whose tools:* attributes differ per locale; the verification ignores those attributes there.
+        val toolsDiffer = mutableMapOf<ModulePath, MutableSet<String>>()
         for ((name, byModule) in definitions) {
             for ((module, definition) in byModule) {
-                if (definition.attributes.values.distinct().size > 1) {
-                    val perFolder = definition.attributes.entries.joinToString("; ") { (locale, attributes) -> "${definition.folders[locale]}: $attributes" }
+                val perFolder by lazy {
+                    definition.attributes.entries.joinToString("; ") { (locale, attributes) -> "${definition.folders[locale]}: $attributes" }
+                }
+                if (definition.attributes.values.map { it.withoutTools() }.distinct().size > 1) {
                     blocking += "$module: '$name' has different attributes per locale ($perFolder); the catalog keeps one set " +
                         "per entry, so regenerating would change some files. Make them the same in every values folder first"
+                } else if (definition.attributes.values.map { it.toolsByLocalName }.distinct().size > 1) {
+                    toolsDiffer.getOrPut(module) { mutableSetOf() } += name
+                    val kept = definition.preferredAttributes(defaultLocale).toolsDisplay()
+                    toolsAttributeWarnings += "$module: '$name' has different tools:* attributes per locale ($perFolder); the catalog keeps " +
+                        "those of ${definition.preferredFolder(defaultLocale)} ($kept), so regenerating writes them into every values folder"
                 }
             }
         }
@@ -246,7 +282,7 @@ public object XmlImporter {
         for ((name, byModule) in definitions) {
             // Modules with identical definitions share one entry. A single shared variant gets the plain name as id;
             // module-specific entries and clashing variants get ":module/name" ids, so ids never collide.
-            val variants = byModule.entries.groupBy({ it.value.signature() }, { it.key })
+            val variants = byModule.entries.groupBy({ it.value.signature(defaultLocale) }, { it.key })
                 .values.map { it.sorted() }.sortedBy { it.first() }
             val ids = variants.map { modules ->
                 val id = if (variants.size == 1 && modules.size > 1) name else EntryIds.qualified(modules.first(), name)
@@ -264,7 +300,7 @@ public object XmlImporter {
                     sourceSet = sourceSet,
                     // Locales disagreeing is reported above; the default locale (or the first one found) wins.
                     formatted = definition.preferredAttributes(defaultLocale).formatted,
-                    xmlAttributes = keepable(definition.preferredAttributes(defaultLocale).attributes),
+                    xmlAttributes = keepable(definition.preferredAttributes(defaultLocale).let { it.attributes + it.tools }),
                 )
                 id
             }
@@ -277,12 +313,12 @@ public object XmlImporter {
             group.keys.forEach { id -> entries[id] = entries.getValue(id).copy(duplicates = group.keys - id) }
         }
         val catalog = Catalog(defaultLocale, orderedLocales, entries, xmlNamespaces = xmlNamespaces)
-        blocking += verify(catalog, parsedFiles, moduleSourceSets)
+        blocking += verify(catalog, parsedFiles, moduleSourceSets, toolsDiffer)
         blocking += mixedModules.map { "$it $MIXED_PLATFORM_MESSAGE" }
 
         return ImportResult(
             catalog,
-            ImportReport(clashes, duplicates, skipped, blocking.distinct(), legacyEscapes),
+            ImportReport(clashes, duplicates, skipped, blocking.distinct(), legacyEscapes, toolsAttributeWarnings),
         )
     }
 
@@ -299,12 +335,15 @@ public object XmlImporter {
 
     /**
      * Regenerates every imported directory from [catalog] and compares it with the original elements.
-     * Returns one message per directory whose content would change.
+     * Returns one message per directory whose content would change. For the names in [toolsDiffer] (per module) the
+     * `tools:*` attributes are left out of the comparison on both sides: their per-locale difference is reported as a
+     * warning, and regeneration writes the default locale's set on purpose.
      */
     private fun verify(
         catalog: Catalog,
         parsedFiles: List<Pair<ImportSource, XmlResourceFile>>,
         moduleSourceSets: Map<ModulePath, String>,
+        toolsDiffer: Map<ModulePath, Set<String>>,
     ): List<String> {
         val filesByDir = parsedFiles.groupBy({ (source, _) -> Triple(source.module, source.platform, source.platform.valuesDir(source.sourceSet, source.folder)) }, { it.second })
         val problems = mutableListOf<String>()
@@ -312,10 +351,11 @@ public object XmlImporter {
             val planned = ResourceGenerator.plan(catalog, module, platform, moduleSourceSets.getValue(module)).files.associateBy { it.relativeDir }
             filesByDir.filterKeys { it.first == module && it.second == platform }.forEach { (dirKey, files) ->
                 val dir = dirKey.third
-                val original = files.flatMap { it.elements }
                 val originalNamespaces = files.fold(emptyMap<String, String>()) { namespaces, file -> namespaces + file.namespaces }
                 val plannedFile = planned[dir]
-                val generated = plannedFile?.elements.orEmpty()
+                val ignoreTools = toolsDiffer[module].orEmpty()
+                val original = files.flatMap { it.elements }.map { it.withoutTools(ignoreTools, originalNamespaces) }
+                val generated = plannedFile?.elements.orEmpty().map { it.withoutTools(ignoreTools, plannedFile?.namespaces.orEmpty()) }
                 if (SemanticHash.of(generated, plannedFile?.namespaces.orEmpty()) != SemanticHash.of(original, originalNamespaces)) {
                     val originalNames = original.map { it.name }.toSet()
                     val generatedNames = generated.map { it.name }.toSet()
@@ -392,10 +432,39 @@ public object XmlImporter {
         return problems
     }
 
-    /** `formatted` and the other attributes of one element, compared across locales. */
-    private data class ElementAttributes(val formatted: Boolean, val attributes: Map<String, String>) {
+    /**
+     * [this] without its `tools:*` attributes if its name is in [names]; [namespaces] resolves the prefixes, with the
+     * predefined `tools` prefix as fallback.
+     */
+    private fun XmlResourceElement.withoutTools(names: Set<String>, namespaces: Map<String, String>): XmlResourceElement {
+        if (name !in names) return this
+        return copy(
+            attributes = attributes.filterKeys { attribute ->
+                val prefix = XmlNamespaces.prefixOf(attribute) ?: return@filterKeys true
+                (namespaces[prefix] ?: XmlNamespaces.PREDEFINED[prefix]) != XmlNamespaces.TOOLS_URI
+            },
+        )
+    }
+
+    /**
+     * `formatted` and the other attributes of one element, compared across locales.
+     *
+     * @property attributes attributes outside the tools namespace, by qualified name as written.
+     * @property tools attributes in the tools namespace ([XmlNamespaces.TOOLS_URI]), by qualified name as written.
+     */
+    private data class ElementAttributes(val formatted: Boolean, val attributes: Map<String, String>, val tools: Map<String, String> = emptyMap()) {
+
+        /** [tools] by local name, so that `tools:ignore` and `t:ignore` bound to the same URI compare equal. */
+        val toolsByLocalName: Map<String, String> get() = tools.mapKeys { it.key.substringAfter(':') }
+
+        /** These attributes without the tools namespace; what must agree across locales. */
+        fun withoutTools(): ElementAttributes = copy(tools = emptyMap())
+
+        /** The tools attributes for a report, e.g. `tools:ignore="Typos"`, or `no tools:* attributes`. */
+        fun toolsDisplay(): String = tools.entries.joinToString(" ") { (k, v) -> "$k=\"$v\"" }.ifEmpty { "no tools:* attributes" }
+
         override fun toString(): String =
-            (listOfNotNull("formatted=\"false\"".takeUnless { formatted }) + attributes.map { (k, v) -> "$k=\"$v\"" })
+            (listOfNotNull("formatted=\"false\"".takeUnless { formatted }) + (attributes + tools).toSortedMap().map { (k, v) -> "$k=\"$v\"" })
                 .joinToString(" ").ifEmpty { "no attributes" }
     }
 
@@ -404,13 +473,26 @@ public object XmlImporter {
         val values: MutableMap<LocaleTag, ResourceValue> = linkedMapOf()
         val attributes: MutableMap<LocaleTag, ElementAttributes> = linkedMapOf()
         val folders: MutableMap<LocaleTag, String> = linkedMapOf()
+
+        /** Where each locale's definition was found, as `folder/file`, e.g. `values-pt-rBR/strings.xml`. */
+        val files: MutableMap<LocaleTag, String> = linkedMapOf()
         var translatable: Boolean = true
 
         /** The attributes of [defaultLocale], or of the first locale found if the default locale has none. */
         fun preferredAttributes(defaultLocale: LocaleTag): ElementAttributes =
             attributes[defaultLocale] ?: attributes.values.firstOrNull() ?: ElementAttributes(true, emptyMap())
 
-        fun signature(): Any = listOf(type, translatable, values.toSortedMap(), attributes.toSortedMap())
+        /** The folder [preferredAttributes] come from, e.g. `values`. */
+        fun preferredFolder(defaultLocale: LocaleTag): String? = folders[defaultLocale] ?: folders.values.firstOrNull()
+
+        /**
+         * What makes two modules' definitions the same entry. tools:* attributes count only as the catalog keeps them
+         * (those of [preferredAttributes]); a per-locale difference in them is reported, not kept.
+         */
+        fun signature(defaultLocale: LocaleTag): Any = listOf(
+            type, translatable, values.toSortedMap(),
+            attributes.mapValues { it.value.withoutTools() }.toSortedMap(), preferredAttributes(defaultLocale).tools,
+        )
     }
 
     private fun ResourceValue.texts(): List<String> = when (this) {

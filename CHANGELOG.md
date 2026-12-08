@@ -2,6 +2,53 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc.3]
+
+Third release candidate for 2.1.0: the findings of a second review of rc.2. Compose Multiplatform modules can
+generate their XML into the build directory, `--accept-identical` can be limited to single entries, the plugin is
+tested on Windows, and the Gradle plugin no longer puts snakeyaml-engine on the settings classpath.
+
+### Added
+
+- **`composeResourcesOutput: build` generates the XML of Compose Multiplatform modules into the build directory.**
+  The new catalog setting registers `build/generated/kmpResources/<sourceSet>/composeResources` with Compose's
+  `customDirectory` (Compose Multiplatform 1.7.0+), so the generated XML is no longer committed. Android `res/` is
+  still generated into `src/`. `kmpResourcesCheck` reports generated files left in `src/`; the IDE hands such modules
+  to Gradle. Default `source`, unchanged. See
+  [Generating into the build directory](docs/gradle/generation.md#generating-into-the-build-directory).
+- **`kmpResourcesTranslationImport --accept-identical-ids=ok_button,:feature:auth/brand_name`** applies a target
+  that equals its source only for the listed entries; ids that match no unit are reported. The global
+  `--accept-identical` still exists, now prints a warning and marks the report. Gradle options cannot take an
+  optional value, so the list is a separate option; both together fail.
+- **Windows in CI.** A Windows job runs the core and Gradle plugin tests on a CRLF checkout.
+
+### Changed
+
+- **The Gradle plugin bundles snakeyaml-engine under its own package.** As a settings plugin its dependencies land
+  on the settings classpath; another settings plugin with a different snakeyaml-engine version could clash. The
+  plugin's POM now declares only `kotlin-stdlib`, and a build check fails if snakeyaml-engine appears unrelocated.
+- **Differing `tools:*` attributes per locale no longer block the strings.xml import.** The default locale's tools
+  attributes are kept and the report warns per entry; other differing attributes still block.
+- **The IDE finds the Compose accessors in a custom `layout.buildDirectory`.** It reads the build directory from the
+  last Gradle sync; before, such a module always got a full project sync.
+- **The setup snippets show a real version** instead of `<version>`, on the site, in the README and in Getting
+  started; a test keeps them equal to the released version.
+- **Mutation tests for the Gradle and IDE plugins** in CI, besides core.
+
+### Fixed
+
+- **A name defined twice in one Compose resource folder is named in the import report.** The import already
+  blocked it, but only with "would change after regeneration"; it now names both files. Compose builds such a
+  folder and fails only when the string is loaded.
+- **Leftover `.strings.xml.kmpres.tmp` files are removed.** After a hard abort between writing and moving, the
+  temp file stayed in the `values` folder, and Compose Multiplatform copies it into the app's resources. The next
+  write deletes it.
+- **Writing a generated file retries when Windows holds a lock on it** (IDE indexer, virus scanner) and then fails
+  with the file named, instead of failing at once.
+- **The translation import no longer rewrites unchanged CRLF catalog files** as LF and reports them as written.
+- **The Crowdin recipe sets `skip_untranslated_strings: true` in `crowdin.yml`**, so a download without the project
+  setting does not fill untranslated strings with source text.
+
 ## [2.1.0-rc.2]
 
 Second release candidate for 2.1.0: fixes from a review of rc.1. The translation import follows the XLIFF `state`,
@@ -349,7 +396,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.2...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.3...HEAD
+[2.1.0-rc.3]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.2...2.1.0-rc.3
 [2.1.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.1...2.1.0-rc.2
 [2.1.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1...2.1.0-rc.1
 [2.0.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.0...2.0.1

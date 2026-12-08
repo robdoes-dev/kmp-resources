@@ -47,7 +47,8 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
       run start one more run when it ends. A Gradle project sync is used only if a module has no generated accessors
       yet, the run fails, or the set of accessor files changes (Compose writes one file per 100 resources, and its
       resource collectors list these files). Changed texts need no Gradle run. Android `R` fields follow without
-      Gradle.
+      Gradle. The IDE looks for the generated accessors in the module's build directory as the last Gradle sync
+      reported it, so a custom `layout.buildDirectory` is supported; before the first sync it assumes `build/`.
     - `kmpResourcesSync -Pmod=…` for modules the IDE cannot generate: a module without any generated file yet (for
       example the first entry of a new module) or a module whose directory the IDE does not know. Whether a module
       uses Compose or Android resources depends on the Gradle plugins it applies, which the IDE does not see. The IDE
@@ -56,6 +57,12 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
       only since 1.12, and the IDE does not see the module's Compose version, so it writes them only into a module
       that already has one and otherwise lists the locale as skipped. `kmpResourcesSync` knows the version and
       creates the folder for Compose 1.12+.
+    - `kmpResourcesSync -Pmod=…` also for every Compose Multiplatform module when the catalog sets
+      [`composeResourcesOutput: build`](../gradle/generation.md#generating-into-the-build-directory): its XML lives in
+      the build directory, which only Gradle writes. The IDE never writes such a module's XML into `src/`; Android
+      modules are still written by the IDE.
+- The first edit in a new module – one without generated accessors yet, or one the IDE cannot generate – therefore
+  goes through a Gradle project sync or `kmpResourcesSync` and is noticeably slower than later edits in that module.
 - **Sync KMP Resources** in the toolbar regenerates all modules (`kmpResourcesSync`).
 
 ## Without a catalog

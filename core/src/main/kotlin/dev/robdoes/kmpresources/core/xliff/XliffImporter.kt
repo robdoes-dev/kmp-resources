@@ -11,10 +11,24 @@ import dev.robdoes.kmpresources.core.validate.CatalogValidator
  *
  * @property locale the locale the translations belong to; `null` takes the file's `target-language`.
  * @property addLocale add the locale to the catalog if it is not declared yet; otherwise an unknown locale is an error.
- * @property acceptIdentical also apply targets that equal their source text without a confirming state (see
+ * @property acceptIdentical also apply every target that equals its source text without a confirming state (see
  *   [XliffImportReport.identicalToSource]), for texts that really are the same in both languages ("OK", brand names).
+ * @property acceptIdenticalIds apply such targets only for these ids. An id is a unit key exactly as the file's
+ *   `resname` (or `id`) carries it, e.g. `ok_button`, `:feature:auth/brand_name` or `items[one]`; the id of a plural
+ *   or array entry (`items`) also covers all of its units. There is no matching by bare name: `brand_name` does not
+ *   match `:feature:auth/brand_name`. Ids that match no unit in the file are reported in
+ *   [XliffImportReport.unknownAcceptIds]. Ignored when [acceptIdentical] is set.
  */
-public data class XliffImportOptions(val locale: LocaleTag? = null, val addLocale: Boolean = false, val acceptIdentical: Boolean = false)
+public data class XliffImportOptions(
+    val locale: LocaleTag? = null,
+    val addLocale: Boolean = false,
+    val acceptIdentical: Boolean = false,
+    val acceptIdenticalIds: Set<String> = emptySet(),
+) {
+    /** Whether a unit with [key] whose target equals its source is applied without a confirming state. */
+    internal fun acceptsIdentical(key: String): Boolean = acceptIdentical || key in acceptIdenticalIds ||
+        XliffUnits.parse(key).let { it.suffix != null && it.entryId in acceptIdenticalIds }
+}
 
 /**
  * What an import would change, per entry id unless noted otherwise.
@@ -38,8 +52,14 @@ public data class XliffImportOptions(val locale: LocaleTag? = null, val addLocal
  *   `needs-review-l10n`); applied, listed so the user can check them.
  * @property identicalToSource unit keys whose target equals the source text without a confirming state
  *   (`translated`, `final`, `signed-off` or `approved="yes"`); probably filled with the source by the tool, not
- *   applied unless [XliffImportOptions.acceptIdentical] is set.
+ *   applied unless [XliffImportOptions.acceptIdentical] is set or the unit is listed in
+ *   [XliffImportOptions.acceptIdenticalIds].
  * @property localeAdded whether the locale is added to the catalog.
+ * @property acceptedIdentical unit keys whose target equals the source without a confirming state and that were
+ *   accepted because of [XliffImportOptions.acceptIdentical] or [XliffImportOptions.acceptIdenticalIds]; they still go
+ *   through every other check (source changed, format arguments, ...).
+ * @property acceptedAllIdentical whether [XliffImportOptions.acceptIdentical] accepted every such target.
+ * @property unknownAcceptIds ids of [XliffImportOptions.acceptIdenticalIds] that match no unit in the file.
  */
 public data class XliffImportReport(
     val added: List<String> = emptyList(),
@@ -56,6 +76,9 @@ public data class XliffImportReport(
     val needsReview: List<String> = emptyList(),
     val identicalToSource: List<String> = emptyList(),
     val localeAdded: Boolean = false,
+    val acceptedIdentical: List<String> = emptyList(),
+    val acceptedAllIdentical: Boolean = false,
+    val unknownAcceptIds: List<String> = emptyList(),
 ) {
     /** Whether applying the import changes the catalog. */
     val hasChanges: Boolean get() = added.isNotEmpty() || changed.isNotEmpty() || localeAdded
@@ -119,6 +142,7 @@ public object XliffImporter {
         val untranslated = mutableListOf<String>()
         val unknown = mutableListOf<String>()
         val identical = mutableListOf<String>()
+        val acceptedIdentical = mutableListOf<String>()
         // Units with a usable target, grouped by entry id, with their parsed suffix.
         val byEntry = linkedMapOf<String, MutableList<Pair<String?, XliffUnit>>>()
         document.files.flatMap { it.units }.forEach { unit ->
@@ -132,12 +156,25 @@ public object XliffImporter {
                 address == null -> unknown += unit.key
                 unit.target.isNullOrEmpty() || state == XliffTargetState.NOT_TRANSLATED -> if (unit.translate) untranslated += unit.key
                 // Tools fill untranslated units with the source text (Crowdin does by default); only a confirming state
-                // or the user's --accept-identical makes such a target a translation. Inline codes that cannot be restored
+                // or the user's --accept-identical(-ids) makes such a target a translation. Inline codes that cannot be restored
                 // are not part of the compared text, so those units are left to the unsupported-markup report.
-                unit.target == unit.source && unit.unsupportedMarkup.isEmpty() && state != XliffTargetState.CONFIRMED &&
-                    !options.acceptIdentical -> identical += unit.key
+                unit.target == unit.source && unit.unsupportedMarkup.isEmpty() && state != XliffTargetState.CONFIRMED -> {
+                    if (options.acceptsIdentical(unit.key)) {
+                        acceptedIdentical += unit.key
+                        byEntry.getOrPut(address.entryId) { mutableListOf() } += address.suffix to unit
+                    } else {
+                        identical += unit.key
+                    }
+                }
                 else -> byEntry.getOrPut(address.entryId) { mutableListOf() } += address.suffix to unit
             }
+        }
+        // A listed id that matches no unit is most likely a typo; report it instead of ignoring it.
+        val unitKeys = document.files.flatMap { it.units }.map { it.key }
+        val unknownAcceptIds = if (options.acceptIdentical) {
+            emptyList()
+        } else {
+            options.acceptIdenticalIds.filter { id -> unitKeys.none { it == id || XliffUnits.parse(it).let { a -> a.suffix != null && a.entryId == id } } }
         }
 
         val added = mutableListOf<String>()
@@ -197,7 +234,8 @@ public object XliffImporter {
             added = added, changed = changed, unchanged = unchanged, untranslated = untranslated, unknownIds = unknown,
             sourceChanged = sourceChanged, formatMismatches = formatMismatches, notTranslatable = notTranslatable,
             incomplete = incomplete, unsupportedMarkup = unsupported, duplicateUnits = duplicates, needsReview = needsReview,
-            identicalToSource = identical, localeAdded = localeAdded,
+            identicalToSource = identical, acceptedIdentical = acceptedIdentical, acceptedAllIdentical = options.acceptIdentical,
+            unknownAcceptIds = unknownAcceptIds, localeAdded = localeAdded,
         )
         return XliffImportResult(if (report.hasChanges) updated else catalog, locale, report)
     }

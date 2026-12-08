@@ -3,7 +3,8 @@
 All changes in the IDE are written to the catalog in one **undoable** step (*Edit → Undo*). The generated XML of the
 affected modules is written in the same step, so the XML follows immediately. When names change in a Compose
 Multiplatform module, Gradle runs the module's Compose accessor tasks to regenerate `Res.string.*` (see [How the IDE
-keeps in sync](overview.md#how-the-ide-keeps-in-sync)).
+keeps in sync](overview.md#how-the-ide-keeps-in-sync)). The first edit in a new module goes through a full Gradle run
+instead (no generated accessors yet, or a module the IDE cannot generate) and is noticeably slower.
 
 ## The edit dialog
 

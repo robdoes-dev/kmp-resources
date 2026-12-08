@@ -3,7 +3,11 @@ package dev.robdoes.kmpresources.gradle.internal
 import dev.robdoes.kmpresources.core.generate.ComposeVersions
 import dev.robdoes.kmpresources.core.generate.ModuleSync
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
+import dev.robdoes.kmpresources.core.generate.ModuleGenerationPlan
+import dev.robdoes.kmpresources.core.generate.SyncAction
+import dev.robdoes.kmpresources.core.generate.SyncOptions
 import dev.robdoes.kmpresources.core.model.Catalog
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.validate.CatalogValidator
@@ -12,6 +16,7 @@ import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.xml.ResourceXml
 import dev.robdoes.kmpresources.core.xml.ResourceXmlException
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
+import dev.robdoes.kmpresources.gradle.KmpResourcesSettingsPlugin.Companion.COMPOSE_OUTPUT_DIR
 import java.io.File
 
 /**
@@ -96,7 +101,14 @@ internal class ModuleChecker(
     }
 
     private fun fileProblems(module: ModulePath, moduleDir: File, platform: ResourcePlatform, compose: ComposeVersionInfo): List<CatalogProblem> {
-        val sourceSet = PlatformDetection.sourceSetFromDisk(moduleDir, platform)
+        // settings.composeResourcesOutput: build. The generated files live in the build directory and are rewritten by
+        // every build, so they are not checked; a CI checkout does not even have them.
+        val buildOutput = if (platform == ResourcePlatform.COMPOSE && catalog.settings.composeResourcesOutput == ComposeResourcesOutput.BUILD) {
+            ComposeBuildOutput(moduleDir, File(moduleDir, "build/$COMPOSE_OUTPUT_DIR"), ignore)
+        } else {
+            null
+        }
+        val sourceSet = PlatformDetection.sourceSetFromDisk(moduleDir, platform, buildOutput = buildOutput)
         val current = ResourceGenerator.plan(catalog, module, platform, sourceSet)
         val supportsScripts = when (compose) {
             is ComposeVersionInfo.Known -> ComposeVersions.supportsBcpFolders(compose.version) ?: true
@@ -111,6 +123,9 @@ internal class ModuleChecker(
                 catalogFiles.baseFile.name, null, unsupportedLocaleMessage(locale, platform, (compose as? ComposeVersionInfo.Known)?.version, compose is ComposeVersionInfo.Known),
                 CatalogProblem.Severity.WARNING, code = CatalogValidator.Codes.UNSUPPORTED_LOCALE, modules = listOf(module),
             )
+        }
+        if (buildOutput != null) {
+            return unsupported + buildOutputProblems(module, moduleDir, plan, buildOutput, catalogFiles.baseFile.name, catalog.settings.defaultFileName)
         }
         return unsupported + plan.files.mapNotNull { planned ->
             val dir = File(moduleDir, planned.relativeDir)
@@ -137,6 +152,40 @@ internal class ModuleChecker(
             }
         }
     }
+}
+
+/**
+ * File problems of a Compose module with `settings.composeResourcesOutput: build`: what in `src/` would stop or
+ * confuse generation. Generated files left in `src/` (Compose no longer reads them), and directories that generation
+ * skips because of hand-written string files, as decided by [ModuleSync] on the files of `src/` alone.
+ */
+private fun buildOutputProblems(
+    module: ModulePath,
+    moduleDir: File,
+    plan: ModuleGenerationPlan,
+    buildOutput: ComposeBuildOutput,
+    catalogFileName: String,
+    defaultFileName: String,
+): List<CatalogProblem> {
+    val leftovers = buildOutput.sourceLeftovers().map { file ->
+        val path = "$module/${file.relativeTo(moduleDir).invariantSeparatorsPath}"
+        CatalogProblem(
+            file.name, null,
+            "$path is a generated file in src/, but settings.composeResourcesOutput is 'build', so Compose no longer reads it; " +
+                "run 'kmpResourcesSync' to delete it (a file edited by hand is kept: move the edit into the catalog first)",
+            modules = listOf(module),
+        )
+    }
+    val skipped = ModuleSync.decide(plan, buildOutput.sourceFiles(), catalogFileName, SyncOptions(defaultFileName, overwriteModified = true)).mapNotNull { action ->
+        val path = "$module/${action.path}"
+        when (action) {
+            is SyncAction.AdoptionRequired -> "$path contains hand-written string resources, so its directory is not generated; run 'kmpResourcesImport' to move them into the catalog"
+            is SyncAction.Conflict -> "$path contains several string resource files (${action.fileNames.joinToString()}), so it is not generated; keep string resources in a single file per directory"
+            is SyncAction.Unreadable -> "$path cannot be parsed: ${action.reason}"
+            else -> null
+        }?.let { CatalogProblem(action.path.substringAfterLast('/'), null, it, modules = listOf(module)) }
+    }
+    return leftovers + skipped
 }
 
 /**

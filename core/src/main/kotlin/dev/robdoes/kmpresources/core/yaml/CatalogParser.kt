@@ -3,6 +3,7 @@ package dev.robdoes.kmpresources.core.yaml
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
 import dev.robdoes.kmpresources.core.model.CatalogSettings
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.LayoutMode
 import dev.robdoes.kmpresources.core.model.SplitThreshold
 import dev.robdoes.kmpresources.core.model.ClashResolution
@@ -258,7 +259,15 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
                 ctx.error(nameNode, "'defaultFileName' must be a file name ending in .xml, e.g. strings.xml"); null
             }
         } ?: defaults.defaultFileName
-        return CatalogSettings(layout, threshold, defaultFileName)
+        val composeOutput = fields["composeResourcesOutput"]?.let { outputNode ->
+            ctx.scalar(outputNode, "composeResourcesOutput")?.let { raw ->
+                ComposeResourcesOutput.fromYamlName(raw) ?: run {
+                    ctx.error(outputNode, "Unknown composeResourcesOutput '$raw' (expected ${ComposeResourcesOutput.entries.joinToString { it.yamlName }})")
+                    null
+                }
+            }
+        } ?: defaults.composeResourcesOutput
+        return CatalogSettings(layout, threshold, defaultFileName, composeOutput)
     }
 
     private fun parseEntry(
@@ -516,7 +525,7 @@ public class CatalogParser(private val fileNames: CatalogFileNames = CatalogFile
 
     private companion object {
         val ROOT_FIELDS = setOf("schemaVersion", "defaultLocale", "locales", "settings", "xmlNamespaces", "strings")
-        val SETTINGS_FIELDS = setOf("layout", "splitThreshold", "defaultFileName")
+        val SETTINGS_FIELDS = setOf("layout", "splitThreshold", "defaultFileName", "composeResourcesOutput")
         val FILE_NAME = Regex("""^[A-Za-z0-9_.\-]+\.xml$""")
         val ENTRY_FIELDS = setOf(
             "type", "name", "context", "modules", "translatable", "formatted", "sourceSet", "xmlComment", "xmlAttributes",

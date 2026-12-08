@@ -162,6 +162,10 @@ internal object ImportRoundTrip {
     fun android(module: ModulePath, folder: String, text: String): ImportSource =
         ImportSource(module, ResourcePlatform.ANDROID, "main", folder, "strings.xml", text)
 
+    /** Builds a Compose Multiplatform [ImportSource] for [module] in the `commonMain` source set. */
+    fun compose(module: ModulePath, folder: String, fileName: String, text: String): ImportSource =
+        ImportSource(module, ResourcePlatform.COMPOSE, "commonMain", folder, fileName, text)
+
     /** Everything a report says, for "is it visible in the report" checks. */
     fun reportText(report: ImportReport): String =
         (report.blocking + report.skipped + report.legacyEscapes).joinToString("\n")
