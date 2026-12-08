@@ -21,7 +21,7 @@ dependencyResolutionManagement {
 
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-    id("dev.rob-does.kmp-resources") version "2.1.0-rc.4"
+    id("dev.rob-does.kmp-resources") version "2.1.0-rc.5"
 }
 
 include(":composeApp")
