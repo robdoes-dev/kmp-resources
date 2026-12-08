@@ -174,6 +174,9 @@ Export a source file and the existing translations into a directory under versio
 # l10n/en.xlf (source), l10n/de.xlf, l10n/fr.xlf, …
 ```
 
+The source file is named after the catalog's `defaultLocale`; this recipe assumes `defaultLocale: en`. With
+`en-US`, use `l10n/en-US.xlf` in `crowdin.yml` and in the commands below.
+
 `crowdin.yml` in the root project:
 
 ```yaml

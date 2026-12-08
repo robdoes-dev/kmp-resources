@@ -66,7 +66,8 @@ The plugin detects per module whether it uses **Compose Multiplatform resources*
 files in `src/<sourceSet>/composeResources/values*`) or **Android resources** (`com.android.application`,
 `com.android.library`, `com.android.dynamic-feature`, `com.android.kotlin.multiplatform.library`, files in
 `src/<sourceSet>/res/values*`). If both are applied,
-Compose wins. Modules that the catalog does not mention are not touched.
+Compose wins. Modules that the catalog does not mention are not touched, unless they still contain files generated
+by KMP Resources: those are deleted (Gradle keeps a backup) once the last entry of the module has left the catalog.
 
 ## 2. Create the catalog
 
@@ -122,7 +123,8 @@ This regenerates the string resources of every module in the catalog and then ru
 some modules with `-Pmod=:feature:auth,:feature:settings`.
 
 You rarely need to run it by hand: with `generateOnBuild = true` (default), generation runs before the resource
-processing of every build, and the IDE plugin syncs the affected modules after each change.
+processing of every build, and the IDE plugin writes the XML of the affected modules itself after each change and
+updates the `Res` accessors (see [How the IDE keeps in sync](ide/overview.md#how-the-ide-keeps-in-sync)).
 
 Generated files start with a marker comment:
 

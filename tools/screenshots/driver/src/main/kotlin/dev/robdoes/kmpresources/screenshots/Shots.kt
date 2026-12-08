@@ -91,6 +91,8 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         "27-ignore-context-menu" to ::ignoreContextMenu,
         "10-rename" to ::rename,
         "11-undo" to ::undo,
+        // Last: the deleted build copy stays in the navigation bar of later frame shots.
+        "31-build-copy-banner" to ::buildCopyBanner,
     )
 
     // ---------------------------------------------------------------------------------------------------------
@@ -415,6 +417,41 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         openFile("feature/timer/src/commonMain/composeResources/values/strings.xml")
         revealInProjectView("feature/timer/src/commonMain/composeResources/values/strings.xml")
         ui.captureFrame("16-generated-xml", settleMs = 1_500)
+    }
+
+    /**
+     * The banner on a copy in the build-directory output of `composeResourcesOutput: build`. The demo does not use
+     * that setting, so the shot places a hand-written vector drawable in `src/` and its copy where the Gradle plugin
+     * would put it (`build/generated/kmpResources/…`); the banner only depends on the path. Both files are removed
+     * again afterwards.
+     */
+    internal suspend fun buildCopyBanner() {
+        val base = java.nio.file.Path.of(project.basePath!!)
+        val original = base.resolve(BUILD_COPY_SRC)
+        val copy = base.resolve(BUILD_COPY)
+        val drawable = """
+            |<vector xmlns:android="http://schemas.android.com/apk/res/android"
+            |    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            |    <path android:fillColor="#FF7F52FF" android:pathData="M12,2A10,10 0 1,0 22,12A10,10 0 0,0 12,2M12.5,7H11V13L16.2,16.2L17,14.9L12.5,12.2Z" />
+            |</vector>
+            |""".trimMargin()
+        for (file in listOf(original, copy)) {
+            java.nio.file.Files.createDirectories(file.parent)
+            java.nio.file.Files.writeString(file, drawable)
+            // Known to the VFS before the banner looks up the original, or it offers no "Open original".
+            LocalFileSystem.getInstance().refreshAndFindFileByNioFile(file)
+        }
+        try {
+            openFile(BUILD_COPY)
+            revealInProjectView(BUILD_COPY)
+            ui.captureFrame("31-build-copy-banner", settleMs = 1_500)
+        } finally {
+            ui.edt { FileEditorManager.getInstance(project).closeFile(file(BUILD_COPY)) }
+            for (file in listOf(copy, original)) java.nio.file.Files.deleteIfExists(file)
+            LocalFileSystem.getInstance().refreshNioFiles(listOf(original.parent, copy.parent))
+            // Later shots expect TimerScreen.kt selected (the navigation bar follows the Project view selection).
+            revealInProjectView(TIMER_SCREEN)
+        }
     }
 
     internal suspend fun catalogYaml() {
@@ -833,6 +870,8 @@ internal class Shots(val ui: Ui, private val log: (String) -> Unit) {
         const val CATALOG_TOOL_WINDOW = "KMP Resources"
         const val CATALOG = "kmp-resources.yml"
         const val SETTINGS = "settings.gradle.kts"
+        const val BUILD_COPY_SRC = "feature/timer/src/commonMain/composeResources/drawable/ic_timer.xml"
+        const val BUILD_COPY = "feature/timer/build/generated/kmpResources/commonMain/composeResources/drawable/ic_timer.xml"
         const val TIMER_SCREEN = "feature/timer/src/commonMain/kotlin/demo/feature/timer/TimerScreen.kt"
         val COUNT_TEXT = Regex("""\d+ of \d+.*""")
     }

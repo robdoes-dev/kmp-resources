@@ -39,11 +39,11 @@ strings:
       - ":feature:timer"
     values:
       en-US:
-        one: "%d minute left"
-        other: "%d minutes left"
+        one: "%1$d minute left"
+        other: "%1$d minutes left"
       de:
-        one: "Noch %d Minute"
-        other: "Noch %d Minuten"
+        one: "Noch %1$d Minute"
+        other: "Noch %1$d Minuten"
   ":feature:timer/weekdays":
     type: array
     modules:
@@ -226,8 +226,8 @@ runtime. An explicit `null` (or `~`) means the same.
     ```yaml
     values:
       en-US:
-        one: "%d file"
-        other: "%d files"
+        one: "%1$d file"
+        other: "%1$d files"
     ```
 
     Categories are the CLDR names `zero`, `one`, `two`, `few`, `many` and `other`. `other` is required. The
@@ -256,7 +256,9 @@ A literal `\'` or `\"` in a text is almost always a leftover from old XML and is
 Compose Multiplatform would show the backslash in the UI.
 
 Format arguments follow `java.util.Formatter` (`%s`, `%1$s`, `%d`, `%.2f`, `%%` for a literal percent). Every
-translation must use the same arguments as the default value (`format-argument-mismatch`).
+translation must use the same arguments as the default value (`format-argument-mismatch`). Compose Multiplatform
+replaces only positional `%1$s` and `%1$d`; in a Compose module the others are shown literally and reported as
+[`compose-unsupported-placeholder`](validation.md).
 
 !!! warning "No markup yet"
     Rich text markup inside a resource (`<b>`, `<i>`, `<xliff:g>`) cannot be represented in the catalog yet. The

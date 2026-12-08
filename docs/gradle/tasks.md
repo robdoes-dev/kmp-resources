@@ -18,7 +18,7 @@ kmpResources {
 | Option | Default | Description |
 |---|---|---|
 | `catalogFile` | `kmp-resources.yml` in the settings directory | The base catalog file. Locale files (`<name>.<locale>.yml`) are expected next to it. If you change it, set the same path in the IDE (*Settings → Tools → KMP Resources → Catalog file*). |
-| `generateOnBuild` | `true` | Run `generateKmpResources` automatically before the resource processing of a build, so a fresh checkout or CI always builds from the catalog. |
+| `generateOnBuild` | `true` | Run `generateKmpResources` automatically before the resource processing of a build, so a fresh checkout or CI always builds from the catalog. With [`composeResourcesOutput: build`](generation.md#generating-into-the-build-directory), Compose's resource tasks of a Compose Multiplatform module depend on `generateKmpResources` even when this is `false`. |
 
 Team settings that the IDE needs too (layout, split threshold, file name for new files) are stored in the catalog's
 [`settings:` block](../catalog/format.md#settings), not in Gradle.
@@ -54,11 +54,12 @@ These tasks exist on the root project, i.e. `./gradlew <task>`.
 
 ## Module tasks
 
-Every project of the build gets these tasks. They are no-ops for modules the catalog does not reference.
+Every project of the build gets these tasks. They do nothing for modules the catalog does not reference and that have
+no generated files (a module whose last entry left the catalog gets its generated files deleted).
 
 | Task | Description |
 |---|---|
-| `generateKmpResources` | Generates this module's string resource files from the catalog. Fails if the catalog cannot be read (invalid YAML, unknown fields, invalid locales, …) and names file and line; no file is written. If only the module has errors (for example a name clash or a generated file edited by hand), it is skipped with a warning and its files stay as they are; the check tasks report them. See [Generation](generation.md). |
+| `generateKmpResources` | Generates this module's string resource files from the catalog. Fails if the catalog cannot be read (invalid YAML, unknown fields, invalid locales, …) and names file and line; no file is written. If the module has catalog errors (for example `name-conflict-in-module`), it is skipped with a warning and its files stay as they are. A generated file edited by hand is skipped on its own; the other files of the module are still generated. The check tasks report both. See [Generation](generation.md). |
 | `syncKmpResources` | `generateKmpResources` plus the Compose accessor generation (`generateResourceAccessorsFor*`, `generateComposeResClass`) if the module has those tasks. Use it when you need `Res.string.*` updated without a full build. |
 | `checkKmpResources` | Fails on errors that concern this module: catalog errors of its entries and generated files that are missing, out of date, edited by hand or unreadable. Warnings are printed. Catalog-wide hints are only reported by `kmpResourcesCheck`. The module's `check` task depends on it. |
 
@@ -126,8 +127,8 @@ The plugin configures every project only from within that project (`gradle.lifec
 tasks of other plugins by name without realizing them. It is designed to be compatible with the configuration cache
 and Isolated Projects, and requires **Gradle 8.8** or newer.
 
-The generate, check, import and layout tasks write into source directories and are therefore marked as untracked;
-they are cheap no-ops when nothing changed.
+All KMP Resources tasks read or write source directories that are not declared as inputs, so they are marked as
+untracked; they are cheap no-ops when nothing changed.
 
 The catalog is parsed and validated once per build, not once per module: a shared build service
 (`kmpResourcesCatalog`) reads it for the first task that needs it and hands the result to the generate and check tasks
