@@ -1,6 +1,7 @@
 package dev.robdoes.kmpresources.gradle.internal
 
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
+import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
@@ -30,8 +31,22 @@ class ComposeBuildOutputTest {
     private fun src(path: String) = File(moduleDir, "src/commonMain/composeResources/$path")
     private fun out(path: String) = File(outputRoot, "commonMain/composeResources/$path")
 
+    private val base get() = File(root, "kmp-resources.yml")
+
     private fun generate(text: String = "Save", output: String = "build"): ModuleWriteReport {
-        val base = File(root, "kmp-resources.yml")
+        val catalog = writeCatalog(text, output)
+        val buildOutput = if (output == "build") ComposeBuildOutput(moduleDir, outputRoot, null) else null
+        return ModuleWriter(
+            moduleDir = moduleDir,
+            platform = ResourcePlatform.COMPOSE,
+            catalogFileName = base.name,
+            defaultFileName = "strings.xml",
+            backupDir = File(root, "backup"),
+            composeBuildOutput = buildOutput,
+        ).apply(ResourceGenerator.plan(catalog, module, ResourcePlatform.COMPOSE, "commonMain")).also { buildOutput?.mirror() }
+    }
+
+    private fun writeCatalog(text: String, output: String = "build"): Catalog {
         base.writeText(
             """
             schemaVersion: 1
@@ -46,16 +61,7 @@ class ComposeBuildOutputTest {
                   en: "$text"
             """.trimIndent() + "\n",
         )
-        val catalog = CatalogFiles(base).parseOrThrow()
-        val buildOutput = if (output == "build") ComposeBuildOutput(moduleDir, outputRoot, null) else null
-        return ModuleWriter(
-            moduleDir = moduleDir,
-            platform = ResourcePlatform.COMPOSE,
-            catalogFileName = base.name,
-            defaultFileName = "strings.xml",
-            backupDir = File(root, "backup"),
-            composeBuildOutput = buildOutput,
-        ).apply(ResourceGenerator.plan(catalog, module, ResourcePlatform.COMPOSE, "commonMain")).also { buildOutput?.mirror() }
+        return CatalogFiles(base).parseOrThrow()
     }
 
     private fun write(file: File, text: String) = file.apply { parentFile.mkdirs(); writeText(text) }
@@ -138,6 +144,29 @@ class ComposeBuildOutputTest {
 
         assertTrue(report.skipped.single().contains("contains hand-written string resources"), report.skipped.toString())
         assertContains(out("values/strings.xml").readText(), "Other", message = "the copy of the hand-written file replaces the generated file")
+    }
+
+    // docs/ide/overview.md, "How the IDE keeps in sync": the IDE writes the XML of a built Compose module into the build
+    // directory itself, with the content and marker the Gradle plugin writes. The next build must keep that file: the
+    // copy step does not delete it (it carries the marker) and generation finds it up to date.
+    @Test
+    fun `a generated file written by the IDE is kept by the copy step and not rewritten`() {
+        write(src("values/colors.xml"), "<resources><color name=\"red\">#f00</color></resources>")
+        generate()
+        // What the IDE writes after the text changed to "Store": core's plan, rendered for the same catalog file name.
+        val planned = ResourceGenerator.plan(writeCatalog("Store"), module, ResourcePlatform.COMPOSE, "commonMain").files.single()
+        val ideWritten = planned.render(ResourcePlatform.COMPOSE, base.name)
+        out("values/strings.xml").writeText(ideWritten)
+        out("values/strings.xml").setLastModified(1_000_000_000_000)
+
+        assertEquals(emptyList(), ComposeBuildOutput(moduleDir, outputRoot, null).mirror(), "the copy step neither deletes nor replaces it")
+        val report = generate("Store")
+
+        assertEquals(emptyList(), report.written, "generation finds it up to date")
+        assertEquals(listOf("build/generated/kmpResources/commonMain/composeResources/values/strings.xml"), report.unchanged)
+        assertEquals(ideWritten, out("values/strings.xml").readText())
+        assertEquals(1_000_000_000_000, out("values/strings.xml").lastModified(), "the file was not touched")
+        assertTrue(out("values/colors.xml").isFile, "the copy of the hand-written file stays next to it")
     }
 
     @Test

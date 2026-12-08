@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [2.1.0-rc.4]
+
+Fourth release candidate for 2.1.0: the findings of a review of rc.3. With `composeResourcesOutput: build` the IDE
+writes the XML itself again, and saving under IntelliJ 2026.3 is synchronous again.
+
+### Changed
+
+- **With `composeResourcesOutput: build` the IDE writes the XML of a Compose Multiplatform module into its build
+  directory itself**, in the same undoable step as the catalog change, and then runs only the debounced accessor
+  tasks. Before, every edit of such a module ran `kmpResourcesSync -Pmod=…`, which invalidates the configuration
+  cache, and a rename and its undo were no longer one step. A module that was not built with the setting yet still
+  goes through Gradle the first time. See [How the IDE keeps in sync](docs/ide/overview.md#how-the-ide-keeps-in-sync).
+- **A Compose Multiplatform version whose own resource directories the plugin cannot read now gets a warning** in
+  build mode, because an own `customDirectory` for the same source set would be replaced. Before, the check was
+  skipped silently.
+- **The documentation says what changes when Compose reads the build directory:** navigation opens the copy under
+  `build/` (edit only in `src/`), Compose Hot Reload's auto mode may pick up an edited image in `src/` only with the
+  next reload, and every resource is stored twice (200 MB copied in 0.4 s on the first build, 9 ms afterwards). See
+  [Generating into the build directory](docs/gradle/generation.md#generating-into-the-build-directory).
+
+### Fixed
+
+- **Under IntelliJ 2026.3, Gradle could read an old or partly written catalog right after an edit in the IDE.**
+  Since 2026.3 the IDE may save documents asynchronously. The catalog, `.kmpresourcesignore`, the settings script
+  and the generated XML are now on disk when the edit returns.
+- **An IDE test depended on the order of the tests** (`KmpCatalogServiceTest` accepted a catalog left by an earlier
+  test); it now waits for its own catalog.
+
 ## [2.1.0-rc.3]
 
 Third release candidate for 2.1.0: the findings of a second review of rc.2. Compose Multiplatform modules can
@@ -396,7 +424,8 @@ it, and the IDE plugin becomes the editor of the catalog.
 - **"Create Resource" Quick Fix:** Create missing resources on the fly. Type a non-existent key in Kotlin, hit **Alt+Enter**, and instantly generate the XML tag, trigger a Gradle sync, and add imports.
 - **Quick Documentation:** Hover over resource references in Kotlin to see values, types, and navigate through available translations.
 
-[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.3...HEAD
+[Unreleased]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.4...HEAD
+[2.1.0-rc.4]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.3...2.1.0-rc.4
 [2.1.0-rc.3]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.2...2.1.0-rc.3
 [2.1.0-rc.2]: https://github.com/robdoes-dev/kmp-resources/compare/2.1.0-rc.1...2.1.0-rc.2
 [2.1.0-rc.1]: https://github.com/robdoes-dev/kmp-resources/compare/2.0.1...2.1.0-rc.1

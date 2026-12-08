@@ -65,10 +65,13 @@ class ComposeBuildOutputPromisesTest {
 
             /** Stand-in for the Compose Multiplatform Gradle plugin with the resource directory DSL of 1.7.0+. */
             public class ComposePlugin implements Plugin<Project> {
-                /** Like org.jetbrains.compose.resources.ResourcesExtension. */
-                public static class ResourcesExtension {
-                    private final Map<String, Provider<Directory>> dirs = new LinkedHashMap<>();
+                /** customDirectory without a readable getter, like a future Compose that renames its internal getter. */
+                public static class NoGetterResourcesExtension {
+                    final Map<String, Provider<Directory>> dirs = new LinkedHashMap<>();
                     public void customDirectory(String sourceSetName, Provider<Directory> directoryProvider) { dirs.put(sourceSetName, directoryProvider); }
+                }
+                /** Like org.jetbrains.compose.resources.ResourcesExtension. */
+                public static class ResourcesExtension extends NoGetterResourcesExtension {
                     public Map<String, Provider<Directory>> getCustomResourceDirectories${'$'}compose() { return dirs; }
                 }
                 /** Like ResourcesExtension before 1.7.0: no customDirectory. */
@@ -101,15 +104,18 @@ class ComposeBuildOutputPromisesTest {
                 public void apply(Project project) {
                     Compose compose = project.getExtensions().create("compose", Compose.class);
                     boolean old = project.getProviders().gradleProperty("fakeCompose.old").isPresent();
+                    boolean noGetter = project.getProviders().gradleProperty("fakeCompose.noGetter").isPresent();
                     Object resources = old
                         ? ((ExtensionAware) compose).getExtensions().create("resources", OldResourcesExtension.class)
-                        : ((ExtensionAware) compose).getExtensions().create("resources", ResourcesExtension.class);
+                        : noGetter
+                            ? ((ExtensionAware) compose).getExtensions().create("resources", NoGetterResourcesExtension.class)
+                            : ((ExtensionAware) compose).getExtensions().create("resources", ResourcesExtension.class);
                     NamedDomainObjectContainer<SourceSet> sourceSets = project.getObjects().domainObjectContainer(SourceSet.class, SourceSet::new);
                     sourceSets.create("commonMain");
                     sourceSets.create("jvmMain");
                     project.getExtensions().create("kotlin", Kotlin.class, sourceSets);
                     if (old) return;
-                    ResourcesExtension ext = (ResourcesExtension) resources;
+                    NoGetterResourcesExtension ext = (NoGetterResourcesExtension) resources;
                     project.getTasks().register("convertXmlValueResourcesForCommonMain", ConvertTask.class, task ->
                         task.getOriginalResourcesDir().set(project.provider(() -> "commonMain").flatMap(name -> {
                             // Like registerPrepareComposeResourcesTask: the custom directory or src/<sourceSet>/composeResources.
@@ -141,6 +147,7 @@ class ComposeBuildOutputPromisesTest {
 
         assertContains(result.output, "COMPOSE READS values/strings.xml")
         assertContains(result.output, "COMPOSE READS files/note.txt")
+        assertFalse("cannot check whether" in result.output, "no warning when the getter is readable")
         assertContains(uiBuild.readText(), ">Save<")
         assertFalse(uiSource.exists(), "no generated XML in the Compose module's src/")
         assertContains(appSource.readText(), ">Save<", message = "Android res/ is still generated into src/")
@@ -231,6 +238,30 @@ class ComposeBuildOutputPromisesTest {
         )
         val own = project.buildAndFail(":ui:generateKmpResources")
         assertContains(own.output, ":ui sets compose.resources.customDirectory(…) for commonMain")
+        assertFalse("cannot check whether" in own.output, own.output)
         assertTrue(!uiBuild.exists())
+    }
+
+    // generation.md, Limits: "If a Compose version has no readable getter for the registered directories, the build
+    // warns ... and goes on; an own customDirectory for the same source set is then replaced".
+    @Test
+    fun `a Compose without a readable directory getter warns and replaces an own customDirectory`() {
+        setUp(
+            """
+            (extensions.getByName("compose") as ExtensionAware).extensions.configure<org.jetbrains.compose.ComposePlugin.NoGetterResourcesExtension>("resources") {
+                customDirectory("commonMain", provider { layout.projectDirectory.dir("myResources") })
+            }
+            """,
+        )
+        project.write("ui/myResources/files/own.txt", "own")
+        catalog()
+
+        val result = project.build(":ui:convertXmlValueResourcesForCommonMain", "-PfakeCompose.noGetter=true")
+
+        assertContains(result.output, "KMP Resources: cannot check whether :ui already sets compose.resources.customDirectory(…)")
+        assertContains(result.output, "an own customDirectory call for the same source set is replaced")
+        assertContains(result.output, "COMPOSE READS values/strings.xml")
+        assertContains(result.output, "COMPOSE READS files/note.txt")
+        assertFalse("COMPOSE READS files/own.txt" in result.output, result.output)
     }
 }

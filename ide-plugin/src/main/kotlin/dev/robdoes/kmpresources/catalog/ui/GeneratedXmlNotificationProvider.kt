@@ -1,5 +1,6 @@
 package dev.robdoes.kmpresources.catalog.ui
 
+import dev.robdoes.kmpresources.catalog.edit.SynchronousDocumentSave
 import dev.robdoes.kmpresources.error.catchingFailures
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -98,7 +99,7 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
         val namespaces = ManualEdits.namespaceChanges(state.catalog, target.module, target.sourceSet, locale, parsed, changes)
         if (changes.isEmpty() && namespaces.isEmpty()) {
             // Only flags or formatting differ: regenerating normalises the file and refreshes its marker.
-            documents.getDocument(file)?.let(documents::saveDocument)
+            documents.getDocument(file)?.let(SynchronousDocumentSave::save)
             regenerate(project, file, target, previous = state.catalog)
             return notify(project, message("generated.apply.nothing"), NotificationType.INFORMATION)
         }
@@ -124,7 +125,7 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
             Messages.getQuestionIcon(),
         ) == Messages.YES
         if (!confirmed) return
-        documents.getDocument(file)?.let(documents::saveDocument)
+        documents.getDocument(file)?.let(SynchronousDocumentSave::save)
         val service = KmpCatalogService.getInstance(project)
         service.launch(service) {
             val edit = CatalogEdit.Replace(changes.map { it.before to it.after }, message("generated.apply.command", file.name), namespaces)
@@ -142,7 +143,7 @@ internal class GeneratedXmlNotificationProvider : EditorNotificationProvider, Du
             message("generated.banner.discard"), Messages.getCancelButton(), Messages.getWarningIcon(),
         ) == Messages.YES
         if (!confirmed) return
-        FileDocumentManager.getInstance().let { documents -> documents.getDocument(file)?.let(documents::saveDocument) }
+        FileDocumentManager.getInstance().let { documents -> documents.getDocument(file)?.let(SynchronousDocumentSave::save) }
         regenerate(project, file, target, previous = CatalogLookup.loaded(project)?.catalog)
     }
 

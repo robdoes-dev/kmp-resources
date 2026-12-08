@@ -1,12 +1,15 @@
 package dev.robdoes.kmpresources.catalog.edit
 
+import com.intellij.history.LocalHistory
 import com.intellij.notification.Notification
 import com.intellij.notification.Notifications
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.runInEdtAndWait
 import com.intellij.util.ui.UIUtil
@@ -202,25 +205,172 @@ internal class GeneratedResourcesTest : BasePlatformTestCase() {
         assertTrue(generation.written.isEmpty())
     }
 
-    // docs/ide/overview.md: "With settings.composeResourcesOutput: build, the IDE does not write the XML of Compose
-    // modules; it runs kmpResourcesSync for them" (Android modules are still written by the IDE).
-    fun testComposeModulesWithBuildOutputFallBackToGradle() {
+    // ---------------------------------------------------------------------------------------------------------
+    // settings.composeResourcesOutput: build (docs/ide/overview.md, "How the IDE keeps in sync")
+
+    private val appOut get() = root.resolve("app/build/generated/kmpResources/commonMain/composeResources")
+    private val outValues get() = appOut.resolve("values/strings.xml")
+    private val outValuesDe get() = appOut.resolve("values-de/strings.xml")
+    private val handWritten get() = root.resolve("app/src/commonMain/composeResources/values/colors.xml")
+
+    /** Content roots added by [useBuildOutput]; removed in [tearDown] because the light project is shared. */
+    private var contentRoot: VirtualFile? = null
+
+    override fun tearDown() {
+        try {
+            contentRoot?.let { root -> runInEdtAndWait { PsiTestUtil.removeContentEntry(module, root) } }
+        } catch (e: Throwable) {
+            addSuppressedException(e)
+        } finally {
+            super.tearDown()
+        }
+    }
+
+    /**
+     * Switches the catalog to `composeResourcesOutput: build`. With [built], `:app` looks like after a Gradle build
+     * with the setting: its generated XML is in `build/generated/kmpResources` (rendered by core, as the Gradle plugin
+     * writes it), `src/` keeps only a hand-written `colors.xml`, whose copy lies next to the generated XML. The temp
+     * directory becomes a content root with `build/` excluded, as after a Gradle import.
+     */
+    private fun useBuildOutput(built: Boolean = true): CatalogState.Loaded {
         Files.writeString(catalogFile, Files.readString(catalogFile).replace("locales: [en, de]\n", "locales: [en, de]\nsettings:\n  composeResourcesOutput: build\n"))
-        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(catalogFile)!!.refresh(false, false)
-        val catalog = loaded { it.catalog.settings.composeResourcesOutput == ComposeResourcesOutput.BUILD }.catalog
-        val appBefore = Files.readString(appValuesDe)
+        val colors = """<resources><color name="red">#f00</color></resources>"""
+        Files.writeString(handWritten, colors)
+        if (built) {
+            for (src in listOf(appValues, appValuesDe)) {
+                val out = appOut.resolve(src.parent.fileName.toString()).resolve("strings.xml")
+                Files.createDirectories(out.parent)
+                Files.move(src, out)
+            }
+            Files.writeString(appOut.resolve("values/colors.xml"), colors)
+        }
+        Files.createDirectories(root.resolve("app/build"))
+        val vRoot = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root)!!
+        vRoot.refresh(false, true)
+        runInEdtAndWait {
+            PsiTestUtil.addContentRoot(module, vRoot)
+            contentRoot = vRoot
+            PsiTestUtil.addExcludedRoot(module, vRoot.findFileByRelativePath("app/build")!!)
+        }
+        return loaded { it.catalog.settings.composeResourcesOutput == ComposeResourcesOutput.BUILD }
+    }
+
+    /** What the editor handed to [ResAccessorUpdates]. */
+    private val accessorRequests = mutableListOf<Map<ModulePath, Set<String>>>()
+
+    private fun buildEditor() = CatalogEditor(
+        project,
+        referenceScope = { p, _ -> GlobalSearchScope.projectScope(p) },
+        xmlReferenceScope = { p, _ -> GlobalSearchScope.projectScope(p) },
+        generatedResources = GeneratedResources(project, buildDirectory = { root.resolve(it.value.removePrefix(":")).resolve("build") }) { module ->
+            LocalFileSystem.getInstance().refreshAndFindFileByNioFile(root.resolve(module.value.removePrefix(":").replace(':', '/')))
+        },
+        accessorUpdates = { accessorRequests += it },
+    )
+
+    private fun applyInBuildMode(edit: CatalogEdit): EditResult.Applied = runBlocking { buildEditor().apply(edit) } as EditResult.Applied
+
+    private fun undoOrRedo(undo: Boolean) = runInEdtAndWait {
+        val manager = UndoManager.getInstance(project)
+        if (undo) {
+            assertTrue(manager.isUndoAvailable(null))
+            manager.undo(null)
+        } else {
+            assertTrue(manager.isRedoAvailable(null))
+            manager.redo(null)
+        }
+        UIUtil.dispatchAllInvocationEvents()
+    }
+
+    // overview.md: "the IDE writes the XML of a built Compose module into its build directory itself … the same files,
+    // content and marker as the Gradle plugin … Nothing in src/ is touched … Android modules are written into src/ as
+    // before."
+    fun testComposeModuleWithBuildOutputIsWrittenIntoTheBuildDirectory() {
+        val catalog = useBuildOutput().catalog
         val title = catalog.entries.getValue(":app/title")
         val label = catalog.entries.getValue(":lib/label")
         val de = LocaleTag.parse("de")
+        val handWrittenBefore = Files.readString(handWritten)
 
-        val compose = apply(CatalogEdit.Upsert(title, title.copy(values = title.values + (de to ResourceValue.Text("Überschrift"))))).generation!!
-        assertEquals(listOf(app), compose.gradleFallback)
-        assertEquals(emptyList<String>(), compose.written)
-        assertEquals("the IDE does not write src/ of a Compose module", appBefore, Files.readString(appValuesDe))
+        val generation = applyInBuildMode(CatalogEdit.Upsert(title, title.copy(values = title.values + (de to ResourceValue.Text("Überschrift"))))).generation!!
 
-        val android = apply(CatalogEdit.Upsert(label, label.copy(values = label.values + (LocaleTag.parse("en") to ResourceValue.Text("Name"))))).generation!!
+        assertEquals(emptyList<ModulePath>(), generation.gradleFallback)
+        assertEquals(listOf(":app/build/generated/kmpResources/commonMain/composeResources/values-de/strings.xml"), generation.written)
+        val updated = loaded(waitForReload = true) { it.catalog.entries.getValue(":app/title").values[de] == ResourceValue.Text("Überschrift") }.catalog
+        val expected = ResourceGenerator.plan(updated, app, ResourcePlatform.COMPOSE, "commonMain").files.single { it.relativeDir.endsWith("values-de") }
+        assertEquals("the same bytes the Gradle plugin writes", expected.render(ResourcePlatform.COMPOSE, "kmp-resources.yml"), Files.readString(outValuesDe))
+        assertFalse("no generated file in src/", Files.exists(appValuesDe))
+        assertEquals("hand-written files in src/ are not touched", handWrittenBefore, Files.readString(handWritten))
+        assertEquals("nor their copy in the build directory", handWrittenBefore, Files.readString(appOut.resolve("values/colors.xml")))
+
+        val android = applyInBuildMode(CatalogEdit.Upsert(label, label.copy(values = label.values + (LocaleTag.parse("en") to ResourceValue.Text("Name"))))).generation!!
         assertEquals(emptyList<ModulePath>(), android.gradleFallback)
         assertTrue(Files.readString(libValues), Files.readString(libValues).contains(">Name</string>"))
+    }
+
+    // overview.md: "in the same undoable step as the catalog, and the accessor tasks run as above when names change …
+    // Undo and redo restore them" – no kmpResourcesSync -Pmod; undo also reruns the accessor tasks.
+    fun testRenameInBuildModeRunsTheAccessorTasksAndUndoRestoresTheBuildFile() {
+        val title = useBuildOutput().catalog.entries.getValue(":app/title")
+        val before = Files.readString(outValues)
+        val catalogBefore = Files.readString(catalogFile)
+        val outFile = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(outValues)!!
+        val srcFile = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(handWritten)!!
+        runBlocking {
+            readAction {
+                assertFalse("build/ is excluded, so local history (and the IDE's file undo) does not cover it", LocalHistory.getInstance().isUnderControl(outFile))
+                assertTrue("src/ is covered", LocalHistory.getInstance().isUnderControl(srcFile))
+            }
+        }
+
+        val generation = applyInBuildMode(CatalogEdit.Upsert(title, title.copy(id = ":app/heading", name = "heading"))).generation!!
+
+        assertEquals(emptyList<ModulePath>(), generation.gradleFallback)
+        assertEquals(listOf(mapOf(app to setOf("commonMain"))), accessorRequests)
+        assertTrue(Files.readString(outValues), Files.readString(outValues).contains("<string name=\"heading\">Title</string>"))
+
+        undoOrRedo(undo = true)
+
+        assertEquals("undo restores the build-directory file", before, Files.readString(outValues))
+        assertEquals(catalogBefore, Files.readString(catalogFile))
+        assertEquals("and reruns the accessor tasks", 2, accessorRequests.size)
+
+        undoOrRedo(undo = false)
+
+        assertTrue("redo writes it again", Files.readString(outValues).contains("<string name=\"heading\">Title</string>"))
+        assertEquals(3, accessorRequests.size)
+    }
+
+    // editing-and-rename.md, "Locales": the files of a removed locale are deleted in the same step, undo restores them
+    // – also in the build directory, where the IDE's own file undo does not reach.
+    fun testRemovedLocaleDeletesTheBuildFileAndUndoRestoresIt() {
+        useBuildOutput()
+        val deBefore = Files.readString(outValuesDe)
+
+        val generation = applyInBuildMode(CatalogEdit.ChangeLocales(add = emptyList(), remove = listOf(LocaleTag.parse("de")))).generation!!
+
+        assertEquals(listOf(":app/build/generated/kmpResources/commonMain/composeResources/values-de/strings.xml"), generation.deleted)
+        assertFalse(Files.exists(outValuesDe))
+
+        undoOrRedo(undo = true)
+
+        assertEquals(deBefore, Files.readString(outValuesDe))
+    }
+
+    // overview.md: "kmpResourcesSync -Pmod=… once for a Compose Multiplatform module that was never built with
+    // composeResourcesOutput: build, that is, its build directory has no generated XML in generated/kmpResources yet".
+    fun testComposeModuleNotBuiltWithTheSettingFallsBackToGradle() {
+        val catalog = useBuildOutput(built = false).catalog
+        val appBefore = Files.readString(appValuesDe)
+        val title = catalog.entries.getValue(":app/title")
+
+        val generation = applyInBuildMode(CatalogEdit.Upsert(title, title.copy(values = title.values + (LocaleTag.parse("de") to ResourceValue.Text("Überschrift"))))).generation!!
+
+        assertEquals(listOf(app), generation.gradleFallback)
+        assertEquals(emptyList<String>(), generation.written)
+        assertEquals("the IDE does not write src/ of a Compose module", appBefore, Files.readString(appValuesDe))
+        assertFalse("nor create the build output", Files.exists(appOut))
+        assertEquals(emptyList<Map<ModulePath, Set<String>>>(), accessorRequests)
     }
 
     fun testRemovedLocaleDeletesUnchangedGeneratedFiles() {

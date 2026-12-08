@@ -57,10 +57,19 @@ The **KMP Resources** plugin for IntelliJ IDEA and Android Studio is the editor 
       only since 1.12, and the IDE does not see the module's Compose version, so it writes them only into a module
       that already has one and otherwise lists the locale as skipped. `kmpResourcesSync` knows the version and
       creates the folder for Compose 1.12+.
-    - `kmpResourcesSync -Pmod=…` also for every Compose Multiplatform module when the catalog sets
-      [`composeResourcesOutput: build`](../gradle/generation.md#generating-into-the-build-directory): its XML lives in
-      the build directory, which only Gradle writes. The IDE never writes such a module's XML into `src/`; Android
-      modules are still written by the IDE.
+    - `kmpResourcesSync -Pmod=…` once for a Compose Multiplatform module that was never built with
+      [`composeResourcesOutput: build`](../gradle/generation.md#generating-into-the-build-directory), that is, its
+      build directory has no generated XML in `generated/kmpResources` yet (the first run of `generateKmpResources`
+      creates it; Compose's resource tasks depend on it). Only Gradle knows that the module applies Compose and
+      registers that directory with Compose.
+- With `composeResourcesOutput: build`, the IDE writes the XML of a built Compose module into its build directory
+  itself (`<build dir>/generated/kmpResources/<sourceSet>/composeResources/values*/`, the build directory as the last
+  Gradle sync reported it). It writes the same files, content and marker as the Gradle plugin, in the same undoable step
+  as the catalog, and the accessor tasks run as above when names change. Nothing in `src/` is touched: hand-written
+  files there and their copies in the build directory stay as they are, and generated files left in `src/` are deleted
+  by the next Gradle run. As in Gradle, generated files in the build directory are overwritten even if edited by hand.
+  `build/` is excluded from the project, so the IDE does not write these files through editor documents. Undo and redo
+  restore them from a copy taken during the edit instead. Android modules are written into `src/` as before.
 - The first edit in a new module – one without generated accessors yet, or one the IDE cannot generate – therefore
   goes through a Gradle project sync or `kmpResourcesSync` and is noticeably slower than later edits in that module.
 - **Sync KMP Resources** in the toolbar regenerates all modules (`kmpResourcesSync`).

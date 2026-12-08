@@ -34,7 +34,8 @@ internal object ComposeResourceDirectories {
      *
      * @param composeVersion the module's Compose Gradle plugin version, if known (for the error message).
      * @throws GradleException if the Compose plugin has no `customDirectory` (older than 1.7.0) or the build script
-     *   already registers its own directory, which the build output would replace.
+     *   already registers its own directory, which the build output would replace. If the registered directories
+     *   cannot be read (see [existingCustomDirectories]), it logs [cannotCheckWarning] and registers anyway.
      */
     fun register(project: Project, generate: TaskProvider<GenerateKmpResourcesTask>, composeVersion: String?) {
         val compose = project.extensions.findByName("compose") as? ExtensionAware ?: return
@@ -46,10 +47,10 @@ internal object ComposeResourceDirectories {
                 "(compose.resources.customDirectory), but ${project.path} uses ${composeVersion ?: "an older version"}. " +
                 "Update Compose Multiplatform or remove composeResourcesOutput from the catalog settings.",
         )
-        // Kotlin `internal` getter of the Compose plugin (`getCustomResourceDirectories$compose` in 1.7.3 and 1.13.0);
-        // when it cannot be found, the check is skipped.
-        val existing = resources.javaClass.methods.firstOrNull { it.name.startsWith("getCustomResourceDirectories") && it.parameterCount == 0 }
-            ?.let { runCatching { it.invoke(resources) as? Map<*, *> }.getOrNull() }.orEmpty()
+        val existing = existingCustomDirectories(resources) ?: run {
+            project.logger.warn(cannotCheckWarning(project.path, composeVersion))
+            emptyMap<Any?, Any?>()
+        }
         if (existing.isNotEmpty()) {
             throw GradleException(
                 "KMP Resources: ${project.path} sets compose.resources.customDirectory(…) for ${existing.keys.joinToString()}. " +
@@ -66,4 +67,27 @@ internal object ComposeResourceDirectories {
             customDirectory.invoke(resources, name, directory)
         }
     }
+
+    /**
+     * The directories already registered with `customDirectory`, read through the Compose plugin's Kotlin `internal`
+     * getter (`getCustomResourceDirectories$compose` in 1.7.3 and 1.13.0; IntelliJ's Compose resources support reads
+     * the same getter). `null` if the getter is missing, cannot be invoked or returns something else than a map, so
+     * an own `customDirectory` cannot be detected.
+     */
+    fun existingCustomDirectories(resources: Any): Map<*, *>? {
+        val getter = resources.javaClass.methods.firstOrNull { it.name.startsWith("getCustomResourceDirectories") && it.parameterCount == 0 }
+            ?: return null
+        return runCatching { getter.invoke(resources) as? Map<*, *> }.getOrNull()
+    }
+
+    /**
+     * Warning for a Compose plugin whose registered directories cannot be read. Not an error: the module may well have
+     * no own `customDirectory`, and failing would make the setting unusable with that Compose version.
+     */
+    fun cannotCheckWarning(projectPath: String, composeVersion: String?): String =
+        "KMP Resources: cannot check whether $projectPath already sets compose.resources.customDirectory(…): " +
+            "Compose Multiplatform ${composeVersion ?: "(unknown version)"} has no readable getCustomResourceDirectories. " +
+            "settings.composeResourcesOutput: build registers its own directory for every source set; " +
+            "an own customDirectory call for the same source set is replaced and its resources are not packaged. " +
+            "Remove such a call, or remove composeResourcesOutput from the catalog settings."
 }

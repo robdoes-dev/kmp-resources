@@ -1,5 +1,6 @@
 package dev.robdoes.kmpresources.catalog.ignore
 
+import dev.robdoes.kmpresources.catalog.edit.SynchronousDocumentSave
 import dev.robdoes.kmpresources.error.catchingFailures
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
@@ -110,7 +111,7 @@ internal object IgnoreFiles {
         val document = documents.getDocument(file) ?: return
         WriteCommandAction.runWriteCommandAction(project, message("settings.ignore.command"), null, {
             document.setText(normalized)
-            documents.saveDocument(document)
+            SynchronousDocumentSave.save(document)
         })
         KmpCatalogService.getInstance(project).requestReload()
     }
