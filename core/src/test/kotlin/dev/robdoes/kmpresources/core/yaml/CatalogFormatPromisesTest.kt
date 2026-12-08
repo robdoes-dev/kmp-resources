@@ -174,4 +174,33 @@ class CatalogFormatPromisesTest {
         assertEquals(LocaleTag.parse("de-DE"), names.localeOf("texts.de-DE.yml"))
         assertEquals(null, names.localeOf("kmp-resources.de-DE.yml"))
     }
+
+    // format.md, Settings: "composeResourcesOutput | source | ... source or build"; unknown values are errors.
+    @Test
+    fun `composeResourcesOutput accepts source and build and rejects other values`() {
+        assertEquals(
+            dev.robdoes.kmpresources.core.model.ComposeResourcesOutput.SOURCE,
+            success(parse("schemaVersion: 1\ndefaultLocale: en-US")).catalog.settings.composeResourcesOutput,
+        )
+        assertEquals(
+            dev.robdoes.kmpresources.core.model.ComposeResourcesOutput.BUILD,
+            success(parse("schemaVersion: 1\ndefaultLocale: en-US\nsettings:\n  composeResourcesOutput: build")).catalog.settings.composeResourcesOutput,
+        )
+        val problem = failure(parse("schemaVersion: 1\ndefaultLocale: en-US\nsettings:\n  composeResourcesOutput: target")).problems
+            .single { "composeResourcesOutput" in it.message }
+        assertNotNull(problem.line, "the problem must name a line: $problem")
+    }
+
+    // format.md, Settings: "written only when it is build, so catalogs that keep the default stay readable by older
+    // plugin versions".
+    @Test
+    fun `composeResourcesOutput is written only when it is build and survives a round trip`() {
+        val catalog = success(parse("schemaVersion: 1\ndefaultLocale: en-US\nsettings:\n  composeResourcesOutput: build")).catalog
+        val written = CatalogWriter().write(catalog).getValue("kmp-resources.yml")
+        assertTrue("  composeResourcesOutput: build\n" in written, written)
+        assertEquals(catalog.settings, success(parser.parse(CatalogSource("kmp-resources.yml", written), emptyList())).catalog.settings)
+
+        val plain = CatalogWriter().write(success(parse("schemaVersion: 1\ndefaultLocale: en-US")).catalog).getValue("kmp-resources.yml")
+        assertTrue("composeResourcesOutput" !in plain, plain)
+    }
 }

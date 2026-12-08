@@ -2,6 +2,7 @@ package dev.robdoes.kmpresources.core.yaml
 
 import dev.robdoes.kmpresources.core.model.Catalog
 import dev.robdoes.kmpresources.core.model.CatalogEntry
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.EntryIds
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ResourceValue
@@ -60,6 +61,10 @@ public class CatalogWriter(private val fileNames: CatalogFileNames = CatalogFile
         appendLine("    maxEntries: ${catalog.settings.splitThreshold.maxEntries}")
         appendLine("    maxLocales: ${catalog.settings.splitThreshold.maxLocales}")
         appendLine("  defaultFileName: ${quote(catalog.settings.defaultFileName)}")
+        // Only written when set: catalogs that do not use it stay readable by plugin versions without the setting.
+        if (catalog.settings.composeResourcesOutput != ComposeResourcesOutput.SOURCE) {
+            appendLine("  composeResourcesOutput: ${catalog.settings.composeResourcesOutput.yamlName}")
+        }
         if (catalog.xmlNamespaces.isNotEmpty()) {
             appendLine("xmlNamespaces:")
             catalog.xmlNamespaces.toSortedMap().forEach { (prefix, uri) -> appendLine("  ${quote(prefix)}: ${quote(uri)}") }

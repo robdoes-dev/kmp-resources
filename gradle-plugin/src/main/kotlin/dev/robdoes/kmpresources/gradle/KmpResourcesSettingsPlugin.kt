@@ -1,8 +1,11 @@
 package dev.robdoes.kmpresources.gradle
 
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.yaml.CatalogLayout
 import dev.robdoes.kmpresources.gradle.internal.CatalogService
+import dev.robdoes.kmpresources.gradle.internal.ComposeOutputSource
+import dev.robdoes.kmpresources.gradle.internal.ComposeResourceDirectories
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
 import dev.robdoes.kmpresources.gradle.tasks.ChangeCatalogLayoutTask
 import dev.robdoes.kmpresources.gradle.tasks.CheckAllKmpResourcesTask
@@ -54,15 +57,22 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
 
         // Project paths and directories are known from the settings; used by root tasks without touching other projects.
         val projectDirs = linkedMapOf<String, String>()
+        // Values read from the catalog at configuration time, filled once the settings script has set catalogFile.
+        val catalogSettings = linkedMapOf<String, String>()
         settings.gradle.settingsEvaluated {
             collect(settings.rootProject, projectDirs)
+            // A ValueSource: the configuration cache keeps only this value, so editing texts does not invalidate it.
+            catalogSettings[COMPOSE_OUTPUT_SETTING] = settings.providers.of(ComposeOutputSource::class.java) {
+                it.parameters.catalogFile.set(extension.catalogFile)
+            }.get()
         }
 
         settings.gradle.lifecycle.beforeProject { project ->
             // The action is isolated per project and cannot capture a service provider. registerIfAbsent returns the
             // same service for every project, so the catalog is still parsed only once per build.
             val catalogService = project.gradle.sharedServices.registerIfAbsent(CATALOG_SERVICE, CatalogService::class.java) {}
-            configureModule(project, extension, rootDir, catalogService)
+            val composeOutputToBuild = catalogSettings[COMPOSE_OUTPUT_SETTING] == ComposeResourcesOutput.BUILD.yamlName
+            configureModule(project, extension, rootDir, catalogService, composeOutputToBuild)
             if (project.path == ":") configureRoot(project, extension, projectDirs, rootDir, catalogService)
         }
     }
@@ -72,7 +82,13 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
         descriptor.children.sortedBy { it.path }.forEach { collect(it, into) }
     }
 
-    private fun configureModule(project: Project, extension: KmpResourcesExtension, rootDir: Directory, catalogService: Provider<CatalogService>) {
+    private fun configureModule(
+        project: Project,
+        extension: KmpResourcesExtension,
+        rootDir: Directory,
+        catalogService: Provider<CatalogService>,
+        composeOutputToBuild: Boolean,
+    ) {
         // Plugins may be applied in any order; remember what was applied and decide lazily (after configuration).
         val hasCompose = AtomicBoolean(false)
         val hasAndroid = AtomicBoolean(false)
@@ -107,6 +123,16 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.overwriteModified.set(project.providers.gradleProperty("kmpResources.overwriteModified").map(String::toBoolean).orElse(false))
             task.backupRoot.set(project.layout.buildDirectory.dir("kmpResources/backup"))
             task.rootDir.set(rootDir)
+        }
+
+        if (composeOutputToBuild) {
+            // settings.composeResourcesOutput: build. Only Compose modules: Android res/ files stay in src/.
+            project.pluginManager.withPlugin(PlatformDetection.COMPOSE_PLUGIN) {
+                generate.configure { it.composeOutputRoot.set(project.layout.buildDirectory.dir(COMPOSE_OUTPUT_DIR)) }
+                // After the build script, so its own compose.resources.customDirectory call is seen and reported.
+                val register = { ComposeResourceDirectories.register(project, generate, composeVersion.get()) }
+                if (project.state.executed) register() else project.afterEvaluate { register() }
+            }
         }
 
         project.tasks.register(SYNC_TASK) { task ->
@@ -210,6 +236,7 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
             task.applyImport.convention(false)
             task.addLocale.convention(false)
             task.acceptIdentical.convention(false)
+            task.acceptIdenticalIds.convention(emptyList())
             task.workDir.set(project.layout.buildDirectory.dir("kmpResources"))
             task.rootDir.set(rootDir)
         }
@@ -239,6 +266,12 @@ public class KmpResourcesSettingsPlugin : Plugin<Settings> {
 
         /** Root task that checks the catalog and all modules; every module's generation runs after it. */
         private const val CHECK_ALL_TASK: String = "kmpResourcesCheck"
+
+        /** Key of `settings.composeResourcesOutput` in the values read from the catalog at configuration time. */
+        private const val COMPOSE_OUTPUT_SETTING: String = "composeResourcesOutput"
+
+        /** Build-directory output of Compose modules with `settings.composeResourcesOutput: build`, below the build directory. */
+        internal const val COMPOSE_OUTPUT_DIR: String = "generated/kmpResources"
 
         /** Name of the shared [CatalogService]. */
         private const val CATALOG_SERVICE: String = "kmpResourcesCatalog"

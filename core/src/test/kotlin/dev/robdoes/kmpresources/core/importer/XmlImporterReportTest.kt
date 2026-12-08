@@ -90,10 +90,15 @@ class XmlImporterReportTest {
             android("values", """<string name="a" formatted="false">%s %s</string>""", fileName = "b.xml"),
         )
 
+        // docs/gradle/import.md "Blocking findings": the same name with the same text twice in one directory blocks
+        // and names both files; regenerating writes the resource once, so the verification blocks too.
         assertEquals(
-            listOf(":app/src/main/res/values would change after regeneration"),
+            listOf(
+                ":app/src/main/res/values/b.xml: 'a' is defined twice for 'en' in :app (also in values/a.xml); remove one of the definitions",
+                ":app/src/main/res/values would change after regeneration",
+            ),
             result.report.blocking,
-            "only the verification blocks: regenerating writes the resource once",
+            "no 'different values' or 'different attributes' finding for identical duplicates",
         )
     }
 

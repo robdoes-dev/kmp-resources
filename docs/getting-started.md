@@ -47,11 +47,11 @@ KMP Resources is a **settings plugin**: you apply it once in `settings.gradle.kt
 
 ```kotlin title="settings.gradle.kts"
 plugins {
-    id("dev.rob-does.kmp-resources") version "<version>"
+    id("dev.rob-does.kmp-resources") version "2.1.0-rc.2"
 }
 ```
 
-Replace `<version>` with the [latest version on the Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
+The snippet uses the version this documentation belongs to; newer versions are listed on the [Gradle Plugin Portal](https://plugins.gradle.org/plugin/dev.rob-does.kmp-resources).
 
 That is all the configuration most projects need. Optional settings:
 
@@ -135,7 +135,8 @@ Generated files start with a marker comment:
 ```
 
 Commit the catalog **and** the generated files. See [Generation](gradle/generation.md) for where files go and how
-manual edits are detected.
+manual edits are detected. Compose Multiplatform modules can get their XML in the build directory instead, so it is
+not committed: [Generating into the build directory](gradle/generation.md#generating-into-the-build-directory).
 
 ## 4. Install the IDE plugin
 

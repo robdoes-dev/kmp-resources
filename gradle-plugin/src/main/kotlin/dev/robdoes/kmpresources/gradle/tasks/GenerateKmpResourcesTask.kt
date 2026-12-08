@@ -3,10 +3,12 @@ package dev.robdoes.kmpresources.gradle.tasks
 import dev.robdoes.kmpresources.core.generate.ComposeVersions
 import dev.robdoes.kmpresources.core.generate.ModuleSync
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.xml.ResourcePlatform
 import dev.robdoes.kmpresources.core.yaml.CatalogProblem
 import dev.robdoes.kmpresources.gradle.internal.CatalogService
+import dev.robdoes.kmpresources.gradle.internal.ComposeBuildOutput
 import dev.robdoes.kmpresources.gradle.internal.IgnoreSupport
 import dev.robdoes.kmpresources.gradle.internal.ModuleWriter
 import dev.robdoes.kmpresources.gradle.internal.PlatformDetection
@@ -83,8 +85,27 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
     @get:Internal
     public abstract val backupRoot: DirectoryProperty
 
+    /**
+     * Output root for a Compose Multiplatform module with `settings.composeResourcesOutput: build`
+     * (`build/generated/kmpResources`); absent otherwise. When set, the module's string XML is generated below it and
+     * `src/<sourceSet>/composeResources` is copied next to it, because Compose then reads only this directory (see
+     * [ComposeBuildOutput]).
+     */
+    @get:Internal
+    public abstract val composeOutputRoot: DirectoryProperty
+
     @TaskAction
     public fun generate() {
+        val buildOutput = composeOutputRoot.orNull?.asFile?.let { ComposeBuildOutput(moduleDir.get().asFile, it, IgnoreSupport(rootDir.get().asFile)) }
+        generateStrings(buildOutput)
+        // Also when the strings were not generated (no entries, catalog problems): Compose reads only the build
+        // directory, so the module's other resources must be there in every case.
+        buildOutput?.mirror()?.let { changed ->
+            if (changed.isNotEmpty()) logger.info("KMP Resources: {}: updated {} file(s) in {}", modulePath.get(), changed.size, buildOutput.root)
+        }
+    }
+
+    private fun generateStrings(buildOutput: ComposeBuildOutput?) {
         val module = ModulePath.parse(modulePath.get())
         val baseFile = catalogFile.get().asFile
         val loaded = catalogService.get().load(baseFile) ?: run {
@@ -98,7 +119,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
         )
         val referenced = module in catalog.modules
         val moduleDirectory = moduleDir.get().asFile
-        val resourcePlatform = platform.orNull ?: PlatformDetection.fromDisk(moduleDirectory) ?: run {
+        val resourcePlatform = (if (buildOutput != null) ResourcePlatform.COMPOSE else null) ?: platform.orNull ?: PlatformDetection.fromDisk(moduleDirectory) ?: run {
             if (referenced) {
                 logger.warn(
                     "KMP Resources: {} is referenced by the catalog but uses neither Compose Multiplatform resources nor Android resources; skipped",
@@ -109,11 +130,27 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             }
             return
         }
+        if (resourcePlatform == ResourcePlatform.COMPOSE && buildOutput == null && catalog.settings.composeResourcesOutput == ComposeResourcesOutput.BUILD) {
+            // No build directory was registered with Compose (the module does not apply the Compose plugin, so the
+            // platform came from the directories on disk). Never fall back to writing into src/.
+            if (referenced) {
+                logger.warn(
+                    "KMP Resources: {} skipped: settings.composeResourcesOutput is 'build', but the module does not apply {}, so there is no Compose resource directory to generate into",
+                    module, PlatformDetection.COMPOSE_PLUGIN,
+                )
+            }
+            return
+        }
         val ignore = IgnoreSupport(rootDir.get().asFile)
         // A module whose last entry left the catalog still runs with an empty plan, so its generated files are deleted
         // like any other output the catalog no longer produces (docs/gradle/generation.md, "Which file is written").
         // Modules without generated files are left alone.
-        if (!referenced && !ModuleSync.hasGeneratedFiles(moduleXmlFiles(moduleDirectory, resourcePlatform, ignore))) {
+        val hasGeneratedFiles = if (buildOutput != null) {
+            buildOutput.sourceLeftovers().isNotEmpty() || ModuleSync.hasGeneratedFiles(buildOutput.syncFiles())
+        } else {
+            ModuleSync.hasGeneratedFiles(moduleXmlFiles(moduleDirectory, resourcePlatform, ignore))
+        }
+        if (!referenced && !hasGeneratedFiles) {
             logger.info("KMP Resources: {} is not referenced by the catalog", module)
             return
         }
@@ -131,7 +168,7 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
         val version = composeVersion.orNull
         val plan = ResourceGenerator.plan(
             catalog, module, resourcePlatform,
-            PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform, kmpAndroidLibrary.get()),
+            PlatformDetection.sourceSetFromDisk(moduleDirectory, resourcePlatform, kmpAndroidLibrary.get(), buildOutput),
             // Unknown version: assume a current Compose (docs/catalog/format.md, Locales).
             composeSupportsScripts = ComposeVersions.supportsBcpFolders(version) ?: true,
         )
@@ -144,8 +181,10 @@ public abstract class GenerateKmpResourcesTask : DefaultTask() {
             backupDir = backupDir,
             overwriteModified = overwriteModified.get(),
             ignore = ignore,
+            composeBuildOutput = buildOutput,
         ).apply(plan)
 
+        report.removedTempFiles.forEach { logger.lifecycle("KMP Resources: removed {}{}, left over by an interrupted earlier run", module.pathPrefix(), it) }
         report.written.forEach { logger.lifecycle("KMP Resources: wrote {}{}", module.pathPrefix(), it) }
         report.deleted.forEach { logger.lifecycle("KMP Resources: deleted {}{} (no longer in the catalog)", module.pathPrefix(), it) }
         report.skipped.forEach { logger.warn("KMP Resources: {} skipped: {}", module, it) }

@@ -69,9 +69,15 @@ internal object PlatformDetection {
      * IDE), fed with the directories on disk.
      *
      * @param kmpAndroidLibrary whether the module applies [KMP_ANDROID_LIBRARY_PLUGIN].
+     * @param buildOutput the module's build-directory output with `settings.composeResourcesOutput: build`; its
+     *   generated files count like files in `src/`, so the choice stays the same when the files move there.
      */
-    fun sourceSetFromDisk(moduleDir: File, platform: ResourcePlatform, kmpAndroidLibrary: Boolean = false): String {
+    fun sourceSetFromDisk(moduleDir: File, platform: ResourcePlatform, kmpAndroidLibrary: Boolean = false, buildOutput: ComposeBuildOutput? = null): String {
         val sourceSets = File(moduleDir, "src").listFiles { file -> file.isDirectory }.orEmpty()
+        if (buildOutput != null) {
+            val counts = buildOutput.xmlFileCounts()
+            return ModuleSync.chooseSourceSet(platform, (sourceSets.map { it.name } + counts.keys).distinct(), counts, kmpAndroidLibrary)
+        }
         val counts = sourceSets.associate { sourceSet ->
             val resDir = File(sourceSet, platform.resourceDirName)
             sourceSet.name to resDir.listFiles { f -> f.isDirectory && f.name.startsWith(ResourcePlatform.VALUES) }.orEmpty()

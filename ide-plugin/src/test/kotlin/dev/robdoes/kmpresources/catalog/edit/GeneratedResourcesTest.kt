@@ -13,6 +13,7 @@ import com.intellij.util.ui.UIUtil
 import dev.robdoes.kmpresources.catalog.CatalogState
 import dev.robdoes.kmpresources.catalog.KmpCatalogService
 import dev.robdoes.kmpresources.core.generate.ResourceGenerator
+import dev.robdoes.kmpresources.core.model.ComposeResourcesOutput
 import dev.robdoes.kmpresources.core.model.LocaleTag
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.core.model.ResourceValue
@@ -199,6 +200,27 @@ internal class GeneratedResourcesTest : BasePlatformTestCase() {
 
         assertEquals(listOf(ModulePath.parse(":new")), generation.gradleFallback)
         assertTrue(generation.written.isEmpty())
+    }
+
+    // docs/ide/overview.md: "With settings.composeResourcesOutput: build, the IDE does not write the XML of Compose
+    // modules; it runs kmpResourcesSync for them" (Android modules are still written by the IDE).
+    fun testComposeModulesWithBuildOutputFallBackToGradle() {
+        Files.writeString(catalogFile, Files.readString(catalogFile).replace("locales: [en, de]\n", "locales: [en, de]\nsettings:\n  composeResourcesOutput: build\n"))
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(catalogFile)!!.refresh(false, false)
+        val catalog = loaded { it.catalog.settings.composeResourcesOutput == ComposeResourcesOutput.BUILD }.catalog
+        val appBefore = Files.readString(appValuesDe)
+        val title = catalog.entries.getValue(":app/title")
+        val label = catalog.entries.getValue(":lib/label")
+        val de = LocaleTag.parse("de")
+
+        val compose = apply(CatalogEdit.Upsert(title, title.copy(values = title.values + (de to ResourceValue.Text("Überschrift"))))).generation!!
+        assertEquals(listOf(app), compose.gradleFallback)
+        assertEquals(emptyList<String>(), compose.written)
+        assertEquals("the IDE does not write src/ of a Compose module", appBefore, Files.readString(appValuesDe))
+
+        val android = apply(CatalogEdit.Upsert(label, label.copy(values = label.values + (LocaleTag.parse("en") to ResourceValue.Text("Name"))))).generation!!
+        assertEquals(emptyList<ModulePath>(), android.gradleFallback)
+        assertTrue(Files.readString(libValues), Files.readString(libValues).contains(">Name</string>"))
     }
 
     fun testRemovedLocaleDeletesUnchangedGeneratedFiles() {

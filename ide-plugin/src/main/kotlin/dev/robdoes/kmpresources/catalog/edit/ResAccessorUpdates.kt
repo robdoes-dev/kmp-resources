@@ -22,8 +22,8 @@ import kotlin.io.path.relativeTo
  * set. They are the same in every supported Compose version (1.7.3 to 1.13.0):
  *
  * - The task `generateResourceAccessorsFor<SourceSet>` is registered for every Kotlin source set and writes
- *   `build/generated/compose/resourceGenerator/kotlin/<sourceSet>ResourceAccessors` (deleted and rewritten on every
- *   run). It depends on the tasks that convert `src/<sourceSet>/composeResources`.
+ *   `<build dir>/generated/compose/resourceGenerator/kotlin/<sourceSet>ResourceAccessors` (deleted and rewritten on
+ *   every run; `<build dir>` is the module's `layout.buildDirectory`, see [ModuleBuildDirs]). It depends on the tasks that convert `src/<sourceSet>/composeResources`.
  *   Source: https://github.com/JetBrains/compose-multiplatform/blob/v1.13.0/gradle-plugins/compose/src/main/kotlin/org/jetbrains/compose/resources/ComposeResourcesGeneration.kt
  *   (`configureResourceAccessorsGeneration`, `getResourceAccessorsGenerationTaskName`; identical in v1.7.3), and
  *   `RES_GEN_DIR` in .../resources/ComposeResources.kt.
@@ -41,8 +41,8 @@ import kotlin.io.path.relativeTo
  */
 internal object ComposeAccessorTasks {
 
-    /** Generated sources of the Compose resources plugin, relative to the module directory (default build directory). */
-    const val GENERATED_DIR = "build/generated/compose/resourceGenerator"
+    /** Generated sources of the Compose resources plugin, relative to the module's build directory (`RES_GEN_DIR`). */
+    const val GENERATED_DIR = "generated/compose/resourceGenerator"
 
     /** Gradle task path of the accessor task of [sourceSet] in [module], e.g. `:app:generateResourceAccessorsForCommonMain`. */
     fun taskPath(module: ModulePath, sourceSet: String): String {
@@ -50,7 +50,7 @@ internal object ComposeAccessorTasks {
         return if (module.value == ModulePath.ROOT) ":$task" else "${module.value}:$task"
     }
 
-    /** The directory the accessor task of [sourceSet] writes, relative to the module directory. */
+    /** The directory the accessor task of [sourceSet] writes, relative to the module's build directory. */
     fun accessorDir(sourceSet: String): String = "$GENERATED_DIR/kotlin/${sourceSet}ResourceAccessors"
 }
 
@@ -212,14 +212,13 @@ internal class ResAccessorUpdates(project: Project) : Disposable {
     }
 }
 
-/** [AccessorGradle] backed by [GradleResourceSync] and the module directories below the project root. */
-private class ProjectAccessorGradle(private val project: Project) : AccessorGradle {
+/** [AccessorGradle] backed by [GradleResourceSync] and the modules' build directories ([ModuleBuildDirs]). */
+internal class ProjectAccessorGradle(private val project: Project) : AccessorGradle {
 
-    private fun moduleDir(module: ModulePath): Path? =
-        project.basePath?.let { Path.of(it).resolve(module.value.removePrefix(":").replace(':', '/')) }
+    private fun buildDir(module: ModulePath): Path? = ModuleBuildDirs.of(project, module)
 
     override fun accessorFiles(module: ModulePath, sourceSet: String): Set<String>? {
-        val dir = moduleDir(module)?.resolve(ComposeAccessorTasks.accessorDir(sourceSet))?.takeIf { it.isDirectory() } ?: return null
+        val dir = buildDir(module)?.resolve(ComposeAccessorTasks.accessorDir(sourceSet))?.takeIf { it.isDirectory() } ?: return null
         return Files.walk(dir).use { paths -> paths.filter { it.isRegularFile() }.map { it.relativeTo(dir).toString() }.toList().toSet() }
     }
 
@@ -229,7 +228,7 @@ private class ProjectAccessorGradle(private val project: Project) : AccessorGrad
     }
 
     override fun refresh(modules: Collection<ModulePath>) {
-        val dirs = modules.mapNotNull { moduleDir(it)?.resolve(ComposeAccessorTasks.GENERATED_DIR) }
+        val dirs = modules.mapNotNull { buildDir(it)?.resolve(ComposeAccessorTasks.GENERATED_DIR) }
             .mapNotNull { LocalFileSystem.getInstance().refreshAndFindFileByNioFile(it) }
         if (dirs.isNotEmpty()) VfsUtil.markDirtyAndRefresh(false, true, true, *dirs.toTypedArray())
     }

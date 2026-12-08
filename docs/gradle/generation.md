@@ -31,7 +31,8 @@ its current files.
 | Android | `com.android.application`, `com.android.library`, `com.android.dynamic-feature`, `com.android.kotlin.multiplatform.library` | `src/<sourceSet>/res/values*/` |
 
 If both are applied, Compose wins – Kotlin Multiplatform modules with an Android target usually keep their strings in
-`composeResources`. If no known plugin is applied (e.g. custom convention plugins), the existing directories on disk
+`composeResources`. Compose modules can also get their XML in the build directory instead, so it is not committed:
+see [Generating into the build directory](#generating-into-the-build-directory). If no known plugin is applied (e.g. custom convention plugins), the existing directories on disk
 decide.
 
 The **source set** is the one whose `values*` directories already contain the most XML files. Without existing
@@ -102,6 +103,52 @@ You have two options:
 - **discard the change:** the banner's *Discard edits* (undoable), or
   `./gradlew kmpResourcesSync -PkmpResources.overwriteModified=true` (a backup is kept).
 
+## Generating into the build directory
+
+By default the generated XML is part of the source tree and committed. For Compose Multiplatform modules it can be
+generated into the build directory instead, with one setting in the catalog:
+
+```yaml title="kmp-resources.yml"
+settings:
+  composeResourcesOutput: build   # default: source
+```
+
+Then, for every module that applies `org.jetbrains.compose`:
+
+- the string XML is written to `build/generated/kmpResources/<sourceSet>/composeResources/values*/`, never into
+  `src/`. There is nothing to commit and nothing to mark in `.gitattributes`;
+- the plugin registers that directory with Compose (`compose.resources.customDirectory`) for every Kotlin source set.
+  Compose's resource tasks read it through the task, so they depend on `generateKmpResources` – also with
+  `generateOnBuild = false`;
+- Compose reads *only* that directory for the source set, not `src/<sourceSet>/composeResources` any more. So
+  everything else in `src/<sourceSet>/composeResources` (images, fonts, `files/`, hand-written XML) is copied next to
+  the generated XML on every build; only changed files are copied. Keep adding resources in `src/` as before;
+- generated files left in `src/` from before are deleted by the next generation (after a backup). One edited by hand is
+  kept and reported; move the edit into the catalog, then delete it. Commit the deletions;
+- hand edits are not possible: the build directory is rewritten by every build, so there is no backup and no
+  *edited by hand* detection there;
+- the configuration cache stays valid when texts change. Only changing the setting itself reconfigures the build.
+
+Android `res/` files are not affected: modules that apply only an Android plugin keep generating into
+`src/<sourceSet>/res/values*/` (a module with both plugins is a Compose module, see [Where files go](#where-files-go)).
+The Android Gradle Plugin could take generated resource directories as well
+(`variant.sources.res.addGeneratedSourceDirectory`); this option leaves it out, so Android builds stay exactly as
+they are.
+
+**Limits:**
+
+- Needs Compose Multiplatform **1.7.0** or newer (the first version with `customDirectory`); an older version stops
+  the build with a message.
+- Cannot be combined with your own `compose.resources.customDirectory(…)` in a module that applies the Compose
+  plugin: Compose takes one directory per source set. The build stops and names the source sets.
+- Applies to every Compose module of the build; there is no per-module switch.
+- The **IDE plugin** does not write these files: after a catalog edit it runs `kmpResourcesSync -Pmod=…` for the
+  affected Compose modules (see [IDE plugin](../ide/overview.md#how-the-ide-keeps-in-sync)), which is slower than the
+  in-IDE write and starts a Gradle run for every edit, also when only a text changed.
+- `kmpResourcesCheck` and `checkKmpResources` do not check the generated XML of these modules (a CI checkout has no
+  build directory); they still check the catalog and report generated files left in `src/` and hand-written string
+  files that stop generation. See [Checking](tasks.md#checking).
+
 ## In Git
 
 **Merge conflicts:** resolve them in `kmp-resources.yml` (and its locale files), not in the generated XML. For a
@@ -136,8 +183,10 @@ When importing, the reverse rules are applied, so the catalog always contains th
 
 - **Backups:** every file is copied to `build/kmpResources/backup/<yyyyMMdd-HHmmss>/` of its module before it is
   overwritten or deleted. The path is printed when something changed.
-- **Atomic writes:** files are written to a temporary file first and then renamed, so an interrupted build never
-  leaves a half-written resource file.
+- **Atomic writes:** files are written to a temporary file first (`.<name>.kmpres.tmp` next to the target) and then
+  renamed, so an interrupted build never leaves a half-written resource file. If the build is killed between the two
+  steps, the temporary file stays behind; the next generation of the module deletes it. Android's AAPT2 ignores files
+  whose name starts with a dot, but Compose Multiplatform would copy it into the app's resources.
 - **Minimal rewrites:** files are only written when their semantic content or marker changes, so Compose / AGP tasks
   stay up to date.
 - **Ownership:** files without the marker are never written or deleted (except by an explicit, verified import).

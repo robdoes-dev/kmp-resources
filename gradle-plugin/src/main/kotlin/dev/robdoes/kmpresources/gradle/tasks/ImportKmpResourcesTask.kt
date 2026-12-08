@@ -220,8 +220,18 @@ public abstract class ImportKmpResourcesTask : DefaultTask() {
             report.legacyEscapes,
         )
         section("Ignored via ${dev.robdoes.kmpresources.core.ignore.IgnoreRules.FILE_NAME} – never imported or touched", ignored)
+        section(
+            "Warning – tools:* attributes differ per locale; the default locale's ones are kept and written into every values folder",
+            report.toolsAttributeWarnings,
+        )
         section("Not imported", report.skipped)
-        if (report.blocking.isEmpty() && extraBlocking.isEmpty()) appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
+        if (report.blocking.isEmpty() && extraBlocking.isEmpty()) {
+            if (report.toolsAttributeWarnings.isEmpty()) {
+                appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file.")
+            } else {
+                appendLine("✔ Safe to apply: regenerating from the catalog reproduces every original file, except the tools:* attributes listed above.")
+            }
+        }
     }
 
     private fun StringBuilder.section(title: String, lines: List<String>) {

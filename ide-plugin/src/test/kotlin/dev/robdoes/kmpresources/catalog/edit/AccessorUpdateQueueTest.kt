@@ -3,7 +3,6 @@ package dev.robdoes.kmpresources.catalog.edit
 import dev.robdoes.kmpresources.core.model.ModulePath
 import dev.robdoes.kmpresources.settings.KmpResourcesSettings.AccessorUpdateMode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -16,7 +15,9 @@ import org.junit.Test
  * - overview.md: "Gradle runs only the accessor tasks of the changed modules (`generateResourceAccessorsFor<SourceSet>`,
  *   for example `:app:generateResourceAccessorsForCommonMain`) … Only one run is in flight at a time; edits made
  *   during a run start one more run when it ends. A Gradle project sync is used only if a module has no generated
- *   accessors yet, the run fails, or the set of accessor files changes."
+ *   accessors yet, the run fails, or the set of accessor files changes." and "The first edit in a new module – one
+ *   without generated accessors yet … – therefore goes through a Gradle project sync" (the duration is not tested;
+ *   where the accessors are looked for is tested in [ModuleBuildDirsTest]).
  *
  * Gradle and the clock are fakes: a run stays in flight until the test completes it, and time only passes in
  * [Clock.advance].
@@ -241,7 +242,8 @@ internal class AccessorUpdateQueueTest {
         assertEquals(":generateResourceAccessorsForCommonMain", ComposeAccessorTasks.taskPath(ModulePath.parse(":"), "commonMain"))
         assertEquals(":core:design:generateResourceAccessorsForAndroidMain", ComposeAccessorTasks.taskPath(design, "androidMain"))
         assertEquals(":app:generateResourceAccessorsForMain", ComposeAccessorTasks.taskPath(app, "main"))
-        assertTrue(ComposeAccessorTasks.accessorDir("commonMain").endsWith("build/generated/compose/resourceGenerator/kotlin/commonMainResourceAccessors"))
+        // Relative to the module's build directory (ModuleBuildDirs), like Compose's layout.buildDirectory.dir(RES_GEN_DIR/...).
+        assertEquals("generated/compose/resourceGenerator/kotlin/commonMainResourceAccessors", ComposeAccessorTasks.accessorDir("commonMain"))
     }
 
     private companion object {

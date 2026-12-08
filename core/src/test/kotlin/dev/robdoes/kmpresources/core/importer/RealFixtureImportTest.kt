@@ -36,8 +36,29 @@ class RealFixtureImportTest {
             .also { check(it.isNotEmpty()) { "no strings.xml in fixture project '$project'" } }
     }
 
-    private fun assertReproducedOrBlocked(project: String, defaultLocale: LocaleTag = en) {
-        val sources = sourcesOf(project)
+    /**
+     * Reads every `.xml` file in the `composeResources/values*` folders of one fixture project as Compose Multiplatform sources of one
+     * module, the same files the Gradle import task collects from `src/commonMain/composeResources`.
+     */
+    private fun composeSourcesOf(project: String): List<ImportSource> {
+        val url = javaClass.classLoader.getResource("fixtures/real/$project/composeResources")
+            ?: error("fixture project '$project' has no composeResources directory on the test classpath")
+        val dir = File(url.toURI())
+        val module = ModulePath.parse(":$project")
+        return dir.listFiles().orEmpty()
+            .filter { it.isDirectory && it.name.startsWith("values") }
+            .sortedBy { it.name }
+            .flatMap { folder ->
+                folder.listFiles { f -> f.isFile && f.name.endsWith(".xml") }.orEmpty().sortedBy { it.name }
+                    .map { ImportRoundTrip.compose(module, folder.name, it.name, it.readText()) }
+            }
+            .also { check(it.isNotEmpty()) { "no XML file in fixture project '$project'" } }
+    }
+
+    private fun assertReproducedOrBlocked(project: String, defaultLocale: LocaleTag = en) =
+        assertReproducedOrBlocked(project, sourcesOf(project), defaultLocale)
+
+    private fun assertReproducedOrBlocked(project: String, sources: List<ImportSource>, defaultLocale: LocaleTag = en) {
         val outcome = ImportRoundTrip.run(sources, defaultLocale)
         val lost = ImportRoundTrip.lostAttributes(sources, outcome)
         if (lost.isNotEmpty() && outcome.report.isSafeToApply) {
@@ -132,6 +153,55 @@ class RealFixtureImportTest {
             report.blocking.joinToString("\n"),
         )
     }
+
+    /**
+     * D1 for a Compose Multiplatform fixture without markup or attributes the catalog cannot hold: the import is safe
+     * to apply, every `values*` folder is imported (none is listed under "Not imported"), and regenerating
+     * reproduces every original string resource in the same folder.
+     */
+    private fun assertComposeReproduced(project: String) {
+        val sources = composeSourcesOf(project)
+        val outcome = ImportRoundTrip.run(sources, en)
+        assertTrue(outcome.report.isSafeToApply, "$project: blocking findings:\n" + outcome.report.blocking.joinToString("\n"))
+        assertTrue(outcome.report.skipped.isEmpty(), "$project: folders not imported: ${outcome.report.skipped}")
+        val expectedFolders = sources.map { it.folder }.toSet()
+        val regeneratedFolders = outcome.regenerated.keys.map { it.second }.toSet()
+        assertTrue(regeneratedFolders == expectedFolders, "$project: regenerated folders $regeneratedFolders, expected $expectedFolders")
+        assertReproducedOrBlocked(project, sources)
+    }
+
+    // D1 (Compose): values + values-de from JetBrains/kotlinconf-app, with plurals and positional placeholders.
+    @Test
+    fun `kotlinconf compose resources are reproduced`() = assertComposeReproduced("kotlinconf")
+
+    // D1 (Compose): a region folder (values-pt-rBR) and plurals kept in a separate plurals.xml next to strings.xml.
+    // values-pt-rBR defines two strings in both files, so the import must be blocked rather than drop one copy.
+    @Test
+    fun `alkaa compose resources are reproduced or blocked`() =
+        assertReproducedOrBlocked("alkaa", composeSourcesOf("alkaa"))
+
+    // docs/gradle/import.md "Blocking findings": a name defined twice in one values folder (here in strings.xml and
+    // plurals.xml of values-pt-rBR, same text) blocks and names both files; values and the region folder import.
+    @Test
+    fun `alkaa duplicate definitions in one folder block and name both files`() {
+        val sources = composeSourcesOf("alkaa")
+        val report = ImportRoundTrip.run(sources, en).report
+        val file = ":alkaa/src/commonMain/composeResources/values-pt-rBR/strings.xml"
+        assertTrue(!report.isSafeToApply, "a duplicate definition must block the import")
+        assertTrue(report.skipped.isEmpty(), "values-pt-rBR is a locale folder: ${report.skipped}")
+        val expected = listOf("tracker_cp_item_icon", "tracker_name_no_category").map {
+            "$file: '$it' is defined twice for 'pt-BR' in :alkaa (also in values-pt-rBR/plurals.xml); remove one of the definitions"
+        }
+        assertTrue(expected.all { it in report.blocking }, report.blocking.joinToString("\n"))
+        // Only values-pt-rBR is affected; the unqualified folder with its separate plurals.xml reproduces.
+        val defaultOnly = sources.filter { it.folder == "values" }
+        assertTrue(ImportRoundTrip.run(defaultOnly, en).report.isSafeToApply, "values/ alone must be safe to apply")
+    }
+
+    // D1 (Compose): BCP 47 script folders (values-b+sr+Latn, values-b+zh+Hant) and a values-en folder next to the
+    // unqualified values folder.
+    @Test
+    fun `maplibre compose resources are reproduced`() = assertComposeReproduced("maplibre-compose")
 
     // D1: markup is blocked rather than dropped. The calendar file has <xliff:g> in many strings, so the import
     // must not be safe to apply (the docs list markup as a blocking finding).

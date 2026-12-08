@@ -13,6 +13,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
@@ -36,6 +37,7 @@ import java.time.format.DateTimeFormatter
  * ./gradlew kmpResourcesTranslationImport --file=de.xlf               # dry run
  * ./gradlew kmpResourcesTranslationImport --file=de.xlf --apply       # write the catalog
  * ./gradlew kmpResourcesTranslationImport --file=fr.xlf --add-locale --apply
+ * ./gradlew kmpResourcesTranslationImport --file=de.xlf --accept-identical-ids=ok_button,:feature:auth/brand_name --apply
  * ```
  */
 @UntrackedTask(because = "Rewrites the catalog files in place")
@@ -61,10 +63,18 @@ public abstract class ImportXliffTask : DefaultTask() {
     @get:Option(option = "add-locale", description = "Add the file's target language to the catalog if it is new")
     public abstract val addLocale: Property<Boolean>
 
-    /** Also apply targets that equal their source text without a confirming state (see [XliffImportOptions.acceptIdentical]). */
+    /** Also apply every target that equals its source text without a confirming state (see [XliffImportOptions.acceptIdentical]). */
     @get:Input
-    @get:Option(option = "accept-identical", description = "Also apply targets that equal the source text (e.g. \"OK\", brand names)")
+    @get:Option(option = "accept-identical", description = "Also apply every target that equals the source text; prefer --accept-identical-ids")
     public abstract val acceptIdentical: Property<Boolean>
+
+    /**
+     * Ids whose targets may equal their source text (see [XliffImportOptions.acceptIdenticalIds]). Gradle passes a
+     * list option as repeated declarations; each value may also hold several ids separated by commas.
+     */
+    @get:Input
+    @get:Option(option = "accept-identical-ids", description = "Ids whose target may equal the source text, comma separated, e.g. ok_button,:feature:auth/brand_name")
+    public abstract val acceptIdenticalIds: ListProperty<String>
 
     /** Locale override for files without (or with a differently spelled) `target-language`. */
     @get:Input
@@ -87,10 +97,21 @@ public abstract class ImportXliffTask : DefaultTask() {
         if (!input.isFile) throw GradleException("XLIFF file $input does not exist")
         val override = locale.orNull?.let { LocaleTag.parseOrNull(it) ?: throw GradleException("--locale=$it is not a valid BCP 47 tag (e.g. de-DE)") }
 
+        val ids = acceptIdenticalIds.get().flatMap { it.split(',') }.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        if (acceptIdentical.get() && ids.isNotEmpty()) {
+            throw GradleException("--accept-identical accepts every identical target; use either it or --accept-identical-ids, not both")
+        }
+        if (acceptIdentical.get()) {
+            logger.warn(
+                "KMP Resources: --accept-identical applies every target that equals its source text, also those the tool filled in " +
+                    "for untranslated strings. Prefer --accept-identical-ids=<id>,<id> to name the texts that really are the same.",
+            )
+        }
+
         val catalogFiles = CatalogFiles(catalogFile.get().asFile)
         val catalog = catalogFiles.parseOrThrow()
         val result = try {
-            XliffImporter.import(catalog, XliffReader.read(input.readText()), XliffImportOptions(locale = override, addLocale = addLocale.get(), acceptIdentical = acceptIdentical.get()))
+            XliffImporter.import(catalog, XliffReader.read(input.readText()), XliffImportOptions(locale = override, addLocale = addLocale.get(), acceptIdentical = acceptIdentical.get(), acceptIdenticalIds = ids))
         } catch (e: XliffException) {
             throw GradleException("Cannot import $input: ${e.message}", e)
         }
@@ -116,7 +137,8 @@ public abstract class ImportXliffTask : DefaultTask() {
         val written = CatalogWriter(catalogFiles.fileNames).write(result.catalog, CatalogLayout.resolve(result.catalog, catalogFiles.layout))
         written.forEach { (name, content) ->
             val target = File(catalogFiles.baseFile.parentFile, name)
-            if (!target.isFile || target.readText() != content) {
+            // A CRLF checkout (Windows, core.autocrlf) of an unchanged file is not a change: leave it untouched.
+            if (!target.isFile || target.readText().replace("\r\n", "\n") != content) {
                 target.writeText(content)
                 logger.lifecycle("KMP Resources: wrote {}", target)
             }
@@ -135,9 +157,22 @@ public abstract class ImportXliffTask : DefaultTask() {
         section("Changed translations", report.changed)
         section("Needs review – translated but not reviewed in the tool (state needs-review-…), imported, check them", report.needsReview)
         section(
-            "Target equals source (probably filled by the tool) – not applied; rerun with --accept-identical if the text really is the same",
+            "Target equals source (probably filled by the tool) – not applied; rerun with --accept-identical-ids=<id>,… if the text really is the same",
             report.identicalToSource,
         )
+        section(
+            if (report.acceptedAllIdentical) {
+                "Target equals source, accepted by --accept-identical – ALL identical targets were accepted, check them"
+            } else {
+                "Target equals source, accepted by --accept-identical-ids"
+            },
+            report.acceptedIdentical,
+        )
+        if (report.acceptedAllIdentical && report.acceptedIdentical.isEmpty()) {
+            appendLine("--accept-identical was given: all identical targets would have been accepted; the file has none.")
+            appendLine()
+        }
+        section("Unknown ids in --accept-identical-ids – no unit in the file has them, ignored", report.unknownAcceptIds)
         section("Source text changed since the export – not applied, check the translation and export again", report.sourceChanged)
         section("Format arguments differ from the default locale – not applied", report.formatMismatches)
         section("Unknown ids – not in the catalog, ignored", report.unknownIds)

@@ -9,6 +9,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -84,5 +85,42 @@ class ModuleWriterAtomicWriteTest {
 
         assertContains(strings.readText(), ">C<")
         assertTrue(strings.parentFile.list()!!.toList() == listOf("strings.xml"), strings.parentFile.list()!!.toList().toString())
+    }
+
+    @Test
+    fun `a temporary file left by an interrupted write is removed by the next run`() {
+        generate("Save")
+        // What a hard kill between writing the temporary file and renaming it leaves behind.
+        val stale = File(strings.parentFile, ".strings.xml.kmpres.tmp").apply { writeText("<resources>") }
+        val otherLocale = File(moduleDir, "src/main/res/values-de/.strings.xml.kmpres.tmp").apply { parentFile.mkdirs(); writeText("") }
+
+        // Same content: strings.xml itself is not rewritten, the leftovers still go.
+        val report = ModuleWriter(
+            moduleDir = moduleDir,
+            platform = ResourcePlatform.ANDROID,
+            catalogFileName = "kmp-resources.yml",
+            defaultFileName = "strings.xml",
+            backupDir = File(root, "backup"),
+        ).apply(ResourceGenerator.plan(CatalogFiles(File(root, "kmp-resources.yml")).parseOrThrow(), module, ResourcePlatform.ANDROID, "main"))
+
+        assertFalse(stale.exists(), "stale temporary file in values/")
+        assertFalse(otherLocale.exists(), "stale temporary file in values-de/")
+        assertEquals(listOf("src/main/res/values/strings.xml"), report.unchanged)
+        assertEquals(listOf("src/main/res/values/.strings.xml.kmpres.tmp", "src/main/res/values-de/.strings.xml.kmpres.tmp"), report.removedTempFiles)
+    }
+
+    @Test
+    fun `other dot files and files outside values directories are left alone`() {
+        val keep = listOf(
+            File(moduleDir, "src/main/res/values/.gitkeep"),
+            File(moduleDir, "src/main/res/values/strings.xml.kmpres.tmp"),
+            File(moduleDir, "src/main/res/values/.kmpres.tmp"),
+            File(moduleDir, "src/main/res/drawable/.icon.xml.kmpres.tmp"),
+            File(moduleDir, ".strings.xml.kmpres.tmp"),
+        ).onEach { it.parentFile.mkdirs(); it.writeText("x") }
+
+        generate("Save")
+
+        keep.forEach { assertTrue(it.exists(), "$it must not be deleted") }
     }
 }

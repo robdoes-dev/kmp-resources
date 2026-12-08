@@ -93,6 +93,14 @@ KMP Resources: 1 error(s), 1 warning(s)
 
 A problem that concerns several modules (for example a name clash) is listed under the first module only.
 
+With [`composeResourcesOutput: build`](generation.md#generating-into-the-build-directory), the generated XML of
+Compose modules is not checked: it lives in the build directory, which every build rewrites and a CI checkout does
+not have, so it can be neither out of date in a commit nor edited by hand. For these modules the checks report
+generated files still in `src/` (Compose no longer reads them; run `kmpResourcesSync` to delete them) and hand-written
+string files in `src/` that stop generation, besides the catalog problems. `kmpResourcesCheck` cannot see which
+plugins a module applies: it treats a module with a `composeResources` directory in `src/` as Compose, and leaves a
+module with only Android `res/` directories and no generated file in them to the module's own `checkKmpResources`.
+
 ### In CI
 
 `kmpResourcesCheck` and the build can run in one invocation:
