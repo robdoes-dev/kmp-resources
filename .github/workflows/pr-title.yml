@@ -1,6 +1,9 @@
 name: PR title
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on public repositories by default
+# (https://gh.io/securely-using-pull_request_target), and the check only reads the title from the event payload,
+# which a read-only token on pull_request (also from forks and Dependabot) allows.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 permissions:
   pull-requests: read
