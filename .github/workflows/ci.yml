@@ -199,3 +199,21 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - name: Verify plugin
         run: ./gradlew :ide-plugin:verifyPlugin --console=plain
+
+  dependency-submission:
+    # Reports the Gradle dependencies to GitHub's dependency graph, which does not read build.gradle.kts or the
+    # version catalog itself; without it Dependabot alerts cover only Actions and the docs' Python packages. Only the
+    # runtime classpaths: that is what ships (snakeyaml-engine is relocated into the Gradle plugin).
+    # https://github.com/gradle/actions/blob/v6/docs/dependency-submission.md
+    name: Dependency submission
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: zulu, java-version: 21 }
+      - uses: gradle/actions/dependency-submission@v6
+        with:
+          dependency-graph-include-configurations: '.*[Rr]untimeClasspath'
