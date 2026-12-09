@@ -16,6 +16,10 @@ updates:
         versions: [">= 2.3"]
       - dependency-name: "org.jetbrains.kotlin.*"
         versions: [">= 2.3"]
+      # Newer Gradle wrappers embed a newer Kotlin (9.9 embeds 2.4) whose Gradle API classes Kotlin 2.2 cannot read
+      # (#139, #144). The wrapper moves together with the Kotlin decision above.
+      - dependency-name: "gradle-wrapper"
+        versions: [">= 9.5"]
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "staging"
