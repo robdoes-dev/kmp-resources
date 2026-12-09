@@ -78,6 +78,16 @@ intellijPlatform {
                         .withEmptySections(false),
                     Changelog.OutputType.HTML,
                 )
+            }.let { html ->
+                // Repository-relative documentation links (docs/translation.md#import) lead nowhere on the
+                // Marketplace page and in the IDE's plugin details; point them at the published site instead
+                // (https://robdoes-dev.github.io/kmp-resources/translation/#import). Inline rather than a script
+                // function: the configuration cache cannot serialize references to the build script.
+                Regex("""href="docs/([^"#]+?)\.md(#[^"]*)?"""").replace(html) { match ->
+                    val page = match.groupValues[1].removeSuffix("index")
+                    val slash = if (page.isEmpty() || page.endsWith("/")) "" else "/"
+                    "href=\"https://robdoes-dev.github.io/kmp-resources/$page$slash${match.groupValues[2]}\""
+                }
             }
         }
 

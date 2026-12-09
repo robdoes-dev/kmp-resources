@@ -41,6 +41,16 @@
         <li>Manage locales: add or remove a language, or change the default locale, for localization across all modules at once.</li>
     </ul>
 
+    <h3>Translation platforms</h3>
+    <ul>
+        <li>The Gradle tasks <code>kmpResourcesExport</code> and <code>kmpResourcesTranslationImport</code> exchange the catalog as XLIFF 1.2 with Crowdin, Lokalise or an agency. The import reports first and writes only with <code>--apply</code>; source text and unfinished targets never land in the catalog.</li>
+    </ul>
+
+    <h3>Generated XML outside src/ (experimental)</h3>
+    <ul>
+        <li>With <code>composeResourcesOutput: build</code> the XML of Compose Multiplatform modules goes into the build directory and is not committed. Files there get a banner that opens the original in <code>src/</code>.</li>
+    </ul>
+
     <h3>In the code</h3>
     <ul>
         <li>Go to Declaration (Cmd+B / Ctrl+B) on <code>Res.string.*</code> and <code>R.string.*</code> opens the entry in the catalog; quick documentation shows all translations.</li>
