@@ -24,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/staging' }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: '3.13' }
       - name: Install translate-toolkit
         # TranslateToolkitCompatibilityTest (core) reads and writes the XLIFF export with the pinned translate-toolkit
