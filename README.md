@@ -9,10 +9,10 @@
 
 **One string catalog for every module of your Kotlin Multiplatform or Android project.**
 
-KMP Resources keeps all strings, plurals and string arrays of a multi-module project in a single YAML catalog,
-`kmp-resources.yml`. A Gradle settings plugin generates the normal `strings.xml` of every module from it, and the
-IntelliJ IDEA / Android Studio plugin is the editor – with a searchable table, live validation and a safe rename of
-all `Res.string.*` references.
+Keep the strings, plurals and translations of every module in one YAML catalog; a Gradle plugin generates the normal
+`strings.xml` for Compose Multiplatform and Android. The IDE plugin is the editor: one table for all modules and
+locales, checks for missing translations and format arguments, and a rename that updates every `Res.string`
+reference.
 
 ![The catalog table in Android Studio](docs/assets/screenshots/catalog-table.png)
 
