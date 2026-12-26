@@ -16,7 +16,7 @@ kover = "0.9.11"
 pitestGradle = "1.19.0"
 pluginPublish = "2.2.1"
 shadow = "9.6.1"
-qodana = "2026.3.2"
+qodana = "2026.3.4"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
